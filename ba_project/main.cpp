@@ -1,0 +1,102 @@
+#include <iostream>
+#include <fstream>
+#include <opencv2/opencv.hpp>
+
+#include "Eigen.h"
+#include "VirtualSensor.h"
+#include "SimpleMesh.h"
+#include "PointCloud.h"
+#include "FeatureProcessor.h"
+
+#define DISPLAY_COLOR 0
+#define DISPLAY_DEPTH 0
+
+int reconstructRoom() {
+	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/");
+	std::string filenameBaseOut = std::string("mesh_");
+
+	// Load video
+	std::cout << "Initialize virtual sensor..." << std::endl;
+	VirtualSensor sensor;
+	if (!sensor.init(filenameIn)) {
+		std::cout << "Failed to initialize the sensor!\nCheck file path!" << std::endl;
+		return -1;
+	}
+
+	FeatureProcessor featureProcessor;
+	if (!featureProcessor.init(SURF,true)) {
+		std::cout << "Failed to initialize the feature processor!" << std::endl;
+		return -1;
+	}
+
+	// We store a first frame as a reference frame. All next frames are tracked relatively to the first frame.
+	sensor.processNextFrame();
+	PointCloud target{ sensor.getDepth(), sensor.getDepthIntrinsics(), sensor.getDepthExtrinsics(), sensor.getDepthImageWidth(), sensor.getDepthImageHeight() };
+
+	// We store the estimated camera poses.
+	std::vector<Matrix4f> estimatedPoses;
+	Matrix4f currentCameraToWorld = Matrix4f::Identity();
+	estimatedPoses.push_back(currentCameraToWorld.inverse());
+
+	//store initial frame
+
+	Frame initialFrame;
+	initialFrame.color = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());;
+	initialFrame.depth = cv::Mat(sensor.getDepthImageHeight(), sensor.getDepthImageWidth(), CV_32FC1, sensor.getDepth());;
+	featureProcessor.detectFeatures(&initialFrame);
+
+
+	int i = 0;
+	while (sensor.processNextFrame()) {
+			
+		cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
+
+		if (DISPLAY_COLOR) {
+			cv::namedWindow("Color Image", cv::WindowFlags::WINDOW_AUTOSIZE);
+			if (!colorImg.data)
+			{
+				printf("No color image data \n");
+			}
+			else {
+				cv::Mat convImg;
+				cv::cvtColor(colorImg, convImg, cv::COLOR_BGRA2RGBA);
+				cv::imshow("Color Image", convImg);	
+			}
+			cv::waitKey(1);
+		}
+
+		cv::Mat depthImg = cv::Mat(sensor.getDepthImageHeight(), sensor.getDepthImageWidth(), CV_32FC1, sensor.getDepth());
+
+		if (DISPLAY_DEPTH) {
+			cv::namedWindow("Depth Image", cv::WindowFlags::WINDOW_AUTOSIZE);
+			if (!depthImg.data) {
+				printf("No depth image data \n");
+			}
+			else {
+				cv::Mat convImg;
+				depthImg.convertTo(convImg, CV_8UC1);
+				convImg *= 10.0;
+				cv::imshow("Depth Image", convImg);
+					
+			}
+			cv::waitKey(1);
+		}
+		Frame currentFrame;
+		currentFrame.color = colorImg;
+		currentFrame.depth = depthImg;
+
+		featureProcessor.detectFeatures(&currentFrame);
+		featureProcessor.matchFeatures(&initialFrame, &currentFrame);
+		i++;
+	}
+
+	cv::destroyAllWindows();
+	return 0;
+}
+
+int main() {
+	int result = 0;
+	result += reconstructRoom();
+
+	return result;
+}

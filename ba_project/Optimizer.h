@@ -1,0 +1,229 @@
+#pragma once
+
+#include <ceres/ceres.h>
+#include <ceres/rotation.h>
+#include "UtilDatastructures.h"
+
+
+//copied from http://ceres-solver.org/nnls_tutorial.html#bundle-adjustment
+struct SnavelyReprojectionError {
+  SnavelyReprojectionError(double observed_x, double observed_y)
+      : observed_x(observed_x), observed_y(observed_y) {}
+
+  template <typename T>
+  bool operator()(const T* const camera,
+                  const T* const point,
+                  T* residuals) const {
+    T p[3];
+    // camera[0,1,2] are the angle-axis rotation.
+    ceres::AngleAxisRotatePoint(camera, point, p);
+    // camera[3,4,5] are the translation.
+    p[0] += camera[3]; p[1] += camera[4]; p[2] += camera[5];
+
+    // Compute the center of distortion. The sign change comes from
+    // the camera model that Noah Snavely's Bundler assumes, whereby
+    // the camera coordinate system has a negative z axis.
+    T xp = - p[0] / p[2];
+    T yp = - p[1] / p[2];
+
+    // Apply second and fourth order radial distortion.
+    const T& l1 = camera[7];
+    const T& l2 = camera[8];
+    T r2 = xp*xp + yp*yp;
+    T distortion = 1.0 + r2  * (l1 + l2  * r2);
+
+    // Compute final projected point position.
+    const T& focal = camera[6];
+    T predicted_x = focal * distortion * xp;
+    T predicted_y = focal * distortion * yp;
+
+    // The error is the difference between the predicted and observed position.
+    residuals[0] = predicted_x - T(observed_x);
+    residuals[1] = predicted_y - T(observed_y);
+    return true;
+  }
+
+   // Factory to hide the construction of the CostFunction object from
+   // the client code.
+   static ceres::CostFunction* Create(const double observed_x,
+                                      const double observed_y) {
+     return (new ceres::AutoDiffCostFunction<SnavelyReprojectionError, 2, 9, 3>(
+                 new SnavelyReprojectionError(observed_x, observed_y)));
+   }
+
+  double observed_x;
+  double observed_y;
+};
+
+/**
+ * BA optimizer - Abstract Base Class
+ */
+class BAOptimizer {
+public:
+    BAOptimizer() :
+        m_nIterations{ 20 }
+        // ,m_cameraIntrinsics{ Eigen::Matrix3f::Identity() }
+    { }
+
+    void setNbOfIterations(unsigned nIterations) {
+        m_nIterations = nIterations;
+    }
+
+    virtual void optimizeCamerasAndMapPoints(SceneMap& map) = 0;
+
+protected:
+    unsigned m_nIterations;
+	Eigen::Matrix3f m_cameraIntrinsics;
+
+    std::vector<Vector3f> transformPoints(const std::vector<Vector3f>& sourcePoints, const Matrix4f& pose) {
+        std::vector<Vector3f> transformedPoints;
+        transformedPoints.reserve(sourcePoints.size());
+
+        const auto rotation = pose.block(0, 0, 3, 3);
+        const auto translation = pose.block(0, 3, 3, 1);
+
+        for (const auto& point : sourcePoints) {
+            transformedPoints.push_back(rotation * point + translation);
+        }
+
+        return transformedPoints;
+    }
+
+    std::vector<Vector3f> transformNormals(const std::vector<Vector3f>& sourceNormals, const Matrix4f& pose) {
+        std::vector<Vector3f> transformedNormals;
+        transformedNormals.reserve(sourceNormals.size());
+
+        const auto rotation = pose.block(0, 0, 3, 3);
+
+        for (const auto& normal : sourceNormals) {
+            transformedNormals.push_back(rotation.inverse().transpose() * normal);
+        }
+
+        return transformedNormals;
+    }
+
+//    void pruneCorrespondences(const std::vector<Vector3f>& sourceNormals, const std::vector<Vector3f>& targetNormals, std::vector<Match>& matches) {
+//        const unsigned nPoints = sourceNormals.size();
+//
+//        for (unsigned i = 0; i < nPoints; i++) {
+//            Match& match = matches[i];
+//            if (match.idx >= 0) {
+//                const auto& sourceNormal = sourceNormals[i];
+//                const auto& targetNormal = targetNormals[match.idx];
+//
+//                // TODO: Invalidate the match based on a outlier metric
+//                //if (acosf(sourceNormal.dot(targetNormal)) * 180.0f / M_PI > 60.0f) {
+//                //    match.idx = -1;
+//                //}
+//
+//            }
+//        }
+//    }
+};
+
+
+/**
+ * GlobalBA optimizer - using Ceres for optimization.
+ */
+class GlobalBAOptimizer : public BAOptimizer {
+public:
+    GlobalBAOptimizer() {}
+
+    virtual void optimizeCamerasAndMapPoints(SceneMap& initialMap) override {
+
+        // The initial estimate of Ts and Xs is given in the map
+        SceneMap optimizedMap = initialMap;
+
+
+        // We optimize on all Cameras {rotation[3], translation[3]} and MapPoints {Vector3f}
+        SceneMap incrementMap = SceneMap();
+
+        for (int i = 0; i < m_nIterations; ++i) {
+            std::cout << "BA iteration " << i << " of " << m_nIterations << std::endl;
+            clock_t begin = clock();
+
+            auto frames = optimizedMap.getKeyFrames();
+
+            // TODO optional filtering of correspondences (possibly partly done in the FeatureProcessor?)
+            // pruneCorrespondences(transformedNormals, target.getNormals(), matches);
+
+            // Prepare BA constraints.
+            ceres::Problem problem;
+            prepareConstraints(*frames, incrementMap, problem);
+
+            // Configure options for the solver.
+            ceres::Solver::Options options;
+            configureSolver(options);
+
+            // Run the solver (for one iteration).
+            ceres::Solver::Summary summary;
+            ceres::Solve(options, &problem, &summary);
+            std::cout << summary.BriefReport() << std::endl;
+            //std::cout << summary.FullReport() << std::endl;
+
+            // TODO Update the current/optimizedSceneMap with all cameras and MapPoints from the incrementMap
+            // make own datastructure for all cameras and mappoints to reduce memory overhead
+
+            clock_t end = clock();
+            double elapsedSecs = double(end - begin) / CLOCKS_PER_SEC;
+            std::cout << "BAOptimization iteration completed in " << elapsedSecs << " seconds." << std::endl;
+        }
+
+        // Store result
+        initialMap = optimizedMap;
+    }
+
+
+private:
+    VectorXf buildMutableCeresCamera(KeyFrame frame){
+        // TODO could make it dependable on the cameraIntrinsics (per frame?) from the dataset/VirtualSensor
+        VectorXf camera = VectorXf(9);
+
+        // camera[0,1,2] are the angle-axis rotation as a Rodrigues’ axis-angle vector
+        camera.block(0, 0, 3, 0) = frame.getCameraRotation(); //TODO as a Rodrigues’ axis-angle vector
+        // camera[3,4,5] are the translation.
+        camera.block(0, 3, 3, 0) = frame.getCameraTranslation();
+
+        // simple (as in an identy) 1. focal length
+        camera[6] = 1.0f;
+        // no radial distortion.
+        camera[7] = 0.0f;
+        camera[8] = 0.0f;
+
+        return camera;
+
+    }
+
+    void configureSolver(ceres::Solver::Options& options) {
+        // Ceres options.
+        options.trust_region_strategy_type = ceres::LEVENBERG_MARQUARDT;
+        options.use_nonmonotonic_steps = false;
+        options.linear_solver_type = ceres::DENSE_SCHUR; //Ceres tutorial says that it is "well large for DENSE_QR anyways"
+        options.minimizer_progress_to_stdout = 1;
+        options.max_num_iterations = 1;
+        options.num_threads = 8;
+    }
+
+    void prepareConstraints(const std::vector<KeyFrame> &frames, SceneMap& incrementMap, ceres::Problem& problem) const {
+        //not standardized with a BAL Problem, but converted to use SnavelyReprojectionError
+        for (int i = 0; i < frames.size(); ++i) {
+            auto frame = frames[i];
+            // auto keyPoints = frames.get2DKeyPointPositons(); //TODO are there 2dkeypoints stored for each frame?
+            auto visibleMapPoints = frame.get3DMapPoints();
+
+            for (int j = 0; j < visibleMapPoints->size(); ++j) {
+                auto mapPoint = visibleMapPoints->at(j);
+
+                ceres::CostFunction* cost_function =
+                    SnavelyReprojectionError::Create(
+                        mapPoint.getCorresponding2DKeyPointPositon().x(),
+                        mapPoint.getCorresponding2DKeyPointPositon().y());
+                //problem.AddResidualBlock(cost_function,
+                //                        nullptr /* squared loss */,
+                //                        incrementMap.getMutableCameraForFrame(frame)->data(),
+                //                        incrementMap.getMutable3DPointForMapPoint(mapPoint)->data());
+                // after Solve() the new increment for camera and point is stored; TODO find out where to store it exactly
+            }
+        }
+    }
+};

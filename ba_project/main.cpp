@@ -7,6 +7,8 @@
 #include "SimpleMesh.h"
 #include "PointCloud.h"
 #include "FeatureProcessor.h"
+#include "Optimizer.h"
+#include "UtilDatastructures.h"
 
 #define DISPLAY_COLOR 0
 #define DISPLAY_DEPTH 0
@@ -45,9 +47,11 @@ int reconstructRoom() {
 	initialFrame.depth = cv::Mat(sensor.getDepthImageHeight(), sensor.getDepthImageWidth(), CV_32FC1, sensor.getDepth());;
 	featureProcessor.detectFeatures(&initialFrame);
 
+	//TODO the current map where all processed Keyframes and MapPoints should be stored; initialize with first frame(s)?
+	SceneMap map = SceneMap();
 
 	int i = 0;
-	while (sensor.processNextFrame()) {
+	while (sensor.processNextFrame() && i < 10) {
 			
 		cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
 
@@ -87,8 +91,14 @@ int reconstructRoom() {
 
 		featureProcessor.detectFeatures(&currentFrame);
 		featureProcessor.matchFeatures(&initialFrame, &currentFrame);
+
+		//TODO add currentFrame and corresponding 3DFeature-MapPoint to the SceneMap
+
 		i++;
 	}
+	//after processing each frame call the GlobalBAOptimizer
+	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
+	optimizer.optimizeCamerasAndMapPoints(map);
 
 	cv::destroyAllWindows();
 	return 0;

@@ -12,6 +12,7 @@
 
 #define DISPLAY_COLOR 0
 #define DISPLAY_DEPTH 0
+#define DISPLAY_FEATURES 0
 
 int reconstructRoom() {
 	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/");
@@ -26,7 +27,7 @@ int reconstructRoom() {
 	}
 
 	FeatureProcessor featureProcessor;
-	if (!featureProcessor.init(SURF,true)) {
+	if (!featureProcessor.init(SURF, DISPLAY_FEATURES)) {
 		std::cout << "Failed to initialize the feature processor!" << std::endl;
 		return -1;
 	}
@@ -47,8 +48,9 @@ int reconstructRoom() {
 	initialFrame.depth = cv::Mat(sensor.getDepthImageHeight(), sensor.getDepthImageWidth(), CV_32FC1, sensor.getDepth());;
 	featureProcessor.detectFeatures(&initialFrame);
 
-	//TODO the current map where all processed Keyframes and MapPoints should be stored; initialize with first frame(s)?
+	// the current map where all processed Keyframes and MapPoints should be stored; initialize with first frame
 	SceneMap map = SceneMap();
+	map.initializeWithOneFrame(initialFrame);
 
 	int i = 0;
 	while (sensor.processNextFrame() && i < 10) {
@@ -92,7 +94,10 @@ int reconstructRoom() {
 		featureProcessor.detectFeatures(&currentFrame);
 		featureProcessor.matchFeatures(&initialFrame, &currentFrame);
 
-		//TODO add currentFrame and corresponding 3DFeature-MapPoint to the SceneMap
+		// TODO tracking loop; const speed assumption, ...
+		
+		// add currentFrame and corresponding 3DFeature-MapPoint to the SceneMap
+		map.addKeyFrameAndMapPoints(currentFrame);
 
 		i++;
 	}

@@ -11,15 +11,7 @@
 #include <opencv2/xfeatures2d/nonfree.hpp>
 #include <opencv2/imgproc.hpp>
 
-struct Frame {
-	cv::Mat color;
-	cv::Mat depth;
-	cv::Mat descriptors;
-	std::vector<cv::KeyPoint> keypoints;
-
-	//for corner detectors
-	std::vector<cv::Point2f> corners;
-};
+#include "UtilDatastructures.h"
 
 enum FeatureType {HarrisCorner,ShiTomasi,SURF,None};
 

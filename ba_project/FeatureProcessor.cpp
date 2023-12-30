@@ -2,6 +2,7 @@
 
 
 using namespace cv;
+using namespace std;
 
 bool FeatureProcessor::init(FeatureType type, bool drawMatches, bool drawFeatures)
 {
@@ -31,11 +32,11 @@ void FeatureProcessor::preprocessFrame(Frame* frame) {
 	frame->color = cvt - meanIntensity;
 }
 
-void FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2)
+vector<DMatch> FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2)
 {
 	//We don't have descriptors for corner methods yet, so skip corners for now
 	if (m_featureType == HarrisCorner || m_featureType == ShiTomasi) {
-		return;
+		return vector<DMatch>();
 	}
 	else {
 		Ptr<DescriptorMatcher> matcher = DescriptorMatcher::create(DescriptorMatcher::FLANNBASED);
@@ -62,6 +63,8 @@ void FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2)
 			imshow("Matches", img_matches);
 			waitKey();
 		}
+		//TODO return number of matches and/or the matches itself; what is needed for further processing?
+		return good_matches;
 	}
 }
 

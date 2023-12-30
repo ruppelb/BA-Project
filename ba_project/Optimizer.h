@@ -2,7 +2,8 @@
 
 #include <ceres/ceres.h>
 #include <ceres/rotation.h>
-#include "UtilDatastructures.h"
+#include "Frame.h"
+#include "SceneMap.h"
 
 
 //copied from http://ceres-solver.org/nnls_tutorial.html#bundle-adjustment
@@ -175,7 +176,7 @@ public:
 
 
 private:
-    VectorXf buildMutableCeresCamera(KeyFrame frame){
+    VectorXf buildMutableCeresCamera(Frame frame){
         // TODO could make it dependable on the cameraIntrinsics (per frame?) from the dataset/VirtualSensor
         VectorXf camera = VectorXf(9);
 
@@ -204,7 +205,7 @@ private:
         options.num_threads = 8;
     }
 
-    void prepareConstraints(const std::vector<KeyFrame> &frames, SceneMap& incrementMap, ceres::Problem& problem) const {
+    void prepareConstraints(const std::vector<Frame> &frames, SceneMap& incrementMap, ceres::Problem& problem) const {
         //not standardized with a BAL Problem, but converted to use SnavelyReprojectionError
         for (int i = 0; i < frames.size(); ++i) {
             auto frame = frames[i];

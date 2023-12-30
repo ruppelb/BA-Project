@@ -8,11 +8,13 @@
 #include "PointCloud.h"
 #include "FeatureProcessor.h"
 #include "Optimizer.h"
-#include "UtilDatastructures.h"
+#include "Initializer.h"
 
 #define DISPLAY_COLOR 0
 #define DISPLAY_DEPTH 0
 #define DISPLAY_FEATURES 0
+
+using namespace std;
 
 int reconstructRoom() {
 	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/");
@@ -41,20 +43,20 @@ int reconstructRoom() {
 	Matrix4f currentCameraToWorld = Matrix4f::Identity();
 	estimatedPoses.push_back(currentCameraToWorld.inverse());
 
-	//store initial frame
-
+	bool initialized = false;
+	//store initial frame and the next one
 	Frame initialFrame;
+	initialFrame.pose = Pose(Vector3f::Zero(), Vector3f::Zero());
 	initialFrame.color = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());;
 	initialFrame.depth = cv::Mat(sensor.getDepthImageHeight(), sensor.getDepthImageWidth(), CV_32FC1, sensor.getDepth());;
 	featureProcessor.detectFeatures(&initialFrame);
-
-	// the current map where all processed Keyframes and MapPoints should be stored; initialize with first frame
-	SceneMap map = SceneMap();
-	map.initializeWithOneFrame(initialFrame);
+	Initializer initer = Initializer(&initialFrame);
+	// the current map where all processed Keyframes and MapPoints should be stored
+	//SceneMap map = SceneMap();
 
 	int i = 0;
 	while (sensor.processNextFrame() && i < 10) {
-			
+
 		cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
 
 		if (DISPLAY_COLOR) {
@@ -92,18 +94,23 @@ int reconstructRoom() {
 		currentFrame.depth = depthImg;
 
 		featureProcessor.detectFeatures(&currentFrame);
-		featureProcessor.matchFeatures(&initialFrame, &currentFrame);
-
+		
+		if (!initialized) {
+			initialized = initer.initialize();
+		}
+		//featureProcessor.matchFeatures(&initialFrame, &currentFrame);
+		
 		// TODO tracking loop; const speed assumption, ...
+		currentFrame.pose;
 		
 		// add currentFrame and corresponding 3DFeature-MapPoint to the SceneMap
-		map.addKeyFrameAndMapPoints(currentFrame);
+		//map.addKeyFrameAndMapPoints(currentFrame);
 
 		i++;
 	}
 	//after processing each frame call the GlobalBAOptimizer
 	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
-	optimizer.optimizeCamerasAndMapPoints(map);
+	//optimizer.optimizeCamerasAndMapPoints(map);
 
 	cv::destroyAllWindows();
 	return 0;

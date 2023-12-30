@@ -11,12 +11,13 @@
 #include <opencv2/xfeatures2d/nonfree.hpp>
 #include <opencv2/imgproc.hpp>
 
-#include "UtilDatastructures.h"
+#include "Frame.h"
 
 enum FeatureType {HarrisCorner,ShiTomasi,SURF,None};
 
 
 using namespace cv;
+using namespace std;
 
 class FeatureProcessor {
 
@@ -32,7 +33,7 @@ public:
 
 	void preprocessFrame(Frame* frame);
 
-	void matchFeatures(Frame* frame1, Frame* frame2);
+	vector<DMatch> matchFeatures(Frame* frame1, Frame* frame2);
 
 	void detectFeatures(Frame* frame);
 

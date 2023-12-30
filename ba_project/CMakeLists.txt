@@ -42,11 +42,19 @@ set(HEADER_FILES
     VirtualSensor.h 
     FreeImageHelper.h
     FeatureProcessor.h
+    Frame.h
+    MapPoint.h
+    SceneMap.h
+    Optimizer.h
+    Util.h
+    Initializer.h
 )
 
 set(SOURCE_FILES 
     FreeImageHelper.cpp
     FeatureProcessor.cpp
+    Util.cpp
+    Initializer.cpp
 )
 
 link_directories(${FreeImage_LIBRARY_DIR})

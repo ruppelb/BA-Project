@@ -10,26 +10,14 @@ using namespace std;
 //holds all keyframes (with cameras?) and mappoints
 class SceneMap {
 protected:
-	vector<Frame> keyframes;
-	vector<MapPoint> mapPoints;
+	vector<Frame*> m_keyframes;
+	vector<MapPoint*> m_mapPoints;
 public:
 	SceneMap() {
 
 	}
-	void addKeyFrameAndMapPoints(Frame frame) {
-		// TODO translation and rotation should depend on frame
-		Frame keyframe = Frame(Vector3f::Identity(), Vector3f::Identity());
-		keyframe.keypoints = frame.keypoints;
-
-		keyframes.push_back(keyframe);
-	}
-	std::vector<Frame>* getKeyFrames() {
-		return &keyframes;
-	 };
-	std::vector<float>* getMutableCameraForFrame(Frame& frame) {
-
-	 };
-	std::vector<float>* getMutable3DPointForMapPoint(MapPoint& mapPoint) {
-
-	 };
+	void addKeyFrameAndMapPoints(Frame* frame);
+	std::vector<Frame*> getKeyFrames();
+	std::vector<float> getMutableCameraForFrame(Frame& frame);
+	std::vector<float> getMutable3DPointForMapPoint(MapPoint& mapPoint);
 };

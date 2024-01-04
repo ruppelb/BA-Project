@@ -150,7 +150,7 @@ public:
 
             // Prepare BA constraints.
             ceres::Problem problem;
-            prepareConstraints(*frames, incrementMap, problem);
+            prepareConstraints(frames, incrementMap, problem);
 
             // Configure options for the solver.
             ceres::Solver::Options options;
@@ -181,9 +181,9 @@ private:
         VectorXf camera = VectorXf(9);
 
         // camera[0,1,2] are the angle-axis rotation as a Rodrigues’ axis-angle vector
-        camera.block(0, 0, 3, 0) = frame.getCameraRotation(); //TODO as a Rodrigues’ axis-angle vector
+        camera.block(0, 0, 3, 0) = frame.getRotation(); //TODO as a Rodrigues’ axis-angle vector
         // camera[3,4,5] are the translation.
-        camera.block(0, 3, 3, 0) = frame.getCameraTranslation();
+        camera.block(0, 3, 3, 0) = frame.getTranslation();
 
         // simple (as in an identy) 1. focal length
         camera[6] = 1.0f;
@@ -205,20 +205,20 @@ private:
         options.num_threads = 8;
     }
 
-    void prepareConstraints(const std::vector<Frame> &frames, SceneMap& incrementMap, ceres::Problem& problem) const {
+    void prepareConstraints(const std::vector<Frame*> &frames, SceneMap& incrementMap, ceres::Problem& problem) const {
         //not standardized with a BAL Problem, but converted to use SnavelyReprojectionError
         for (int i = 0; i < frames.size(); ++i) {
             auto frame = frames[i];
             // auto keyPoints = frames.get2DKeyPointPositons(); //TODO are there 2dkeypoints stored for each frame?
-            auto visibleMapPoints = frame.get3DMapPoints();
+            auto visibleMapPoints = frame->getMapPoints();
 
-            for (int j = 0; j < visibleMapPoints->size(); ++j) {
-                auto mapPoint = visibleMapPoints->at(j);
+            for (int j = 0; j < visibleMapPoints.size(); ++j) {
+                auto mapPoint = visibleMapPoints.at(j);
 
                 ceres::CostFunction* cost_function =
                     SnavelyReprojectionError::Create(
-                        mapPoint.getCorresponding2DKeyPointPositon().x(),
-                        mapPoint.getCorresponding2DKeyPointPositon().y());
+                        mapPoint->getCorresponding2DKeyPointPositon().x(),
+                        mapPoint->getCorresponding2DKeyPointPositon().y());
                 //problem.AddResidualBlock(cost_function,
                 //                        nullptr /* squared loss */,
                 //                        incrementMap.getMutableCameraForFrame(frame)->data(),

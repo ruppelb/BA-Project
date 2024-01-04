@@ -46,14 +46,17 @@ set(HEADER_FILES
     MapPoint.h
     SceneMap.h
     Optimizer.h
-    Util.h
+    Pose.h
     Initializer.h
 )
 
 set(SOURCE_FILES 
     FreeImageHelper.cpp
     FeatureProcessor.cpp
-    Util.cpp
+    Frame.cpp
+    MapPoint.cpp
+    SceneMap.cpp
+    Pose.cpp
     Initializer.cpp
 )
 

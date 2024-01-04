@@ -2,28 +2,22 @@
 
 #include <vector>
 #include "Eigen.h"
+#include <opencv2/core.hpp>
 
 using namespace std;
 using namespace cv;
 
 class Pose {
 private:
-	Vector3f translation;
-	Vector3f rotation;
-	Matrix4f pose_matrix;
+	Vector3f m_translation;
+	Vector3f m_rotation;
+	Matrix4f m_pose_matrix;
 
 public:
-	Pose() {
-
-	}
-
-	Pose(Vector3f t, Vector3f r) {
-		translation = t;
-		rotation = r;
-	}
+	Pose(Vector3f t, Vector3f r);
 
 	//TODO write getter and conversion methods
-	Vector3f getTranslation() { return translation; };
-	Vector3f getRotation() { return rotation; };
-	Matrix4f getMatrix() { return pose_matrix; };
+	Vector3f getTranslation();
+	Vector3f getRotation();
+	Matrix4f getMatrix();
 };

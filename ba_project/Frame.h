@@ -5,42 +5,46 @@
 #include "opencv2/core.hpp"
 
 #include "MapPoint.h"
-#include "Util.h"
+#include "Pose.h"
 
 using namespace std;
 using namespace cv;
 
 class Frame {
 public:
-	Frame() {
+	Frame(cv::Mat color,cv::Mat depth);
 
-	}
-	Frame(Vector3f translation, Vector3f rotation) {
-		pose = Pose(translation, rotation);
-	}
+	void setPose(Pose pose);
+	void setPose(Vector3f translation, Vector3f rotation);
+	void setColor(cv::Mat color);
+	void setDepth(cv::Mat depth);
+	void setDescriptors(cv::Mat descriptors);
+	void setKeypoints(vector<cv::KeyPoint> keypoints);
+	void setCorners(vector<cv::Point2f> corners);
+	Vector3f getTranslation();
+	Vector3f getRotation();
+	Pose getPose();
+	bool hasValidPose();
+	std::vector<MapPoint*> getMapPoints();
+	cv::Mat getColor();
+	cv::Mat getDepth();
+	cv::Mat getDescriptors();
+	vector<cv::KeyPoint> getKeypoints();
+	vector<cv::Point2f> getCorners();
 
-	Mat color;
-	Mat depth;
-	Mat descriptors;
+private:
+	Mat m_color;
+	Mat m_depth;
+	Mat m_descriptors;
 	// indexes from keypoint and mapPoints should be connected
-	vector<cv::KeyPoint> keypoints;
-	vector<MapPoint*> mapPoints;
+	vector<cv::KeyPoint> m_keypoints;
+	vector<MapPoint*> m_mapPoints;
 
-	Pose pose;
+	Pose m_pose;
+	bool m_validPose = false;
 
 	//for corner detectors
-	vector<cv::Point2f> corners;
-
-
-	Vector3f getCameraTranslation() {
-		return Vector3f::Identity();
-	};
-	Vector3f getCameraRotation() {
-		return Vector3f::Identity();
-	};
-	std::vector<MapPoint>* get3DMapPoints() {
-		return NULL;
-	};
+	vector<cv::Point2f> m_corners;
 };
 
 //class KeyFrame : Frame {

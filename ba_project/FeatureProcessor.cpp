@@ -23,13 +23,13 @@ bool FeatureProcessor::init(FeatureType type, bool drawMatches, bool drawFeature
 void FeatureProcessor::preprocessFrame(Frame* frame) {
 	//convert to RGBA
 	cv::Mat cvt;
-	cvtColor(frame->color, cvt, cv::COLOR_BGRA2RGBA);
+	cvtColor(frame->getColor(), cvt, cv::COLOR_BGRA2RGBA);
 
 	//subtract mean intenstity
 	cv::Scalar meanIntensity = cv::mean(cvt);
 	meanIntensity[3] = 0; //discard alpha
 
-	frame->color = cvt - meanIntensity;
+	frame->setColor(cvt - meanIntensity);
 }
 
 vector<DMatch> FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2)
@@ -41,7 +41,7 @@ vector<DMatch> FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2)
 	else {
 		Ptr<DescriptorMatcher> matcher = DescriptorMatcher::create(DescriptorMatcher::FLANNBASED);
 		std::vector< std::vector<DMatch> > knn_matches;
-		matcher->knnMatch(frame1->descriptors, frame2->descriptors, knn_matches, 2);
+		matcher->knnMatch(frame1->getDescriptors(), frame2->getDescriptors(), knn_matches, 2);
 		//-- Filter matches using the Lowe's ratio test
 		const float ratio_thresh = 0.7f;
 		std::vector<DMatch> good_matches;
@@ -56,7 +56,7 @@ vector<DMatch> FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2)
 		//-- Draw matches
 		if (m_drawMatches) {
 			Mat img_matches;
-			drawMatches(frame1->color, frame1->keypoints, frame2->color, frame2->keypoints, good_matches, img_matches, Scalar::all(-1),
+			drawMatches(frame1->getColor(), frame1->getKeypoints(), frame2->getColor(), frame2->getKeypoints(), good_matches, img_matches, Scalar::all(-1),
 				Scalar::all(-1), std::vector<char>(), DrawMatchesFlags::NOT_DRAW_SINGLE_POINTS);
 
 			//-- Show detected matches
@@ -98,15 +98,16 @@ void FeatureProcessor::harrisCorner(Frame* frame) {
 	double k = 0.04;
 
 	cv::Mat gray;
-	cv::cvtColor(frame->color, gray, cv::COLOR_BGR2GRAY);
+	cv::cvtColor(frame->getColor(), gray, cv::COLOR_BGR2GRAY);
 
-	cv::Mat dst = cv::Mat::zeros(frame->color.size(), CV_32FC1);
+	cv::Mat dst = cv::Mat::zeros(frame->getColor().size(), CV_32FC1);
 	cornerHarris(gray, dst, blockSize, apertureSize, k);
 
 	cv::Mat dst_norm, dst_norm_scaled;
 	normalize(dst, dst_norm, 0, 255, cv::NORM_MINMAX, CV_32FC1, cv::Mat());
 	convertScaleAbs(dst_norm, dst_norm_scaled);
 
+	vector<cv::Point2f> corners;
 	for (int i = 0; i < dst_norm.rows; i++)
 	{
 		for (int j = 0; j < dst_norm.cols; j++)
@@ -114,10 +115,12 @@ void FeatureProcessor::harrisCorner(Frame* frame) {
 			if ((int)dst_norm.at<float>(i, j) > thresh)
 			{
 				circle(dst_norm_scaled, cv::Point(j, i), 5, cv::Scalar(0), 2, 8, 0);
-				frame->corners.push_back(cv::Point2f(j, i));
+				corners.push_back(cv::Point2f(j, i));
 			}
 		}
 	}
+
+	frame->setCorners(corners);
 	
 		
 	if (m_drawFeatures) {
@@ -136,10 +139,12 @@ void FeatureProcessor::shiTomasi(Frame* frame) {
 	double k = 0.04;
 
 	cv::Mat src_gray;
-	cvtColor(frame->color, src_gray, cv::COLOR_BGRA2GRAY);
+	cvtColor(frame->getColor(), src_gray, cv::COLOR_BGRA2GRAY);
+
+	vector<cv::Point2f> corners;
 
 	goodFeaturesToTrack(src_gray,
-		frame->corners,
+		corners,
 		maxCorners,
 		qualityLevel,
 		minDistance,
@@ -148,16 +153,16 @@ void FeatureProcessor::shiTomasi(Frame* frame) {
 		gradientSize,
 		useHarrisDetector,
 		k);
-	std::cout << "** Number of corners detected: " << frame->corners.size() << std::endl;
+	std::cout << "** Number of corners detected: " << frame->getCorners().size() << std::endl;
 
 	if (m_drawFeatures) {
-		cv::Mat copy = frame->color.clone();
+		cv::Mat copy = frame->getColor().clone();
 
 		int radius = 4;
 		cv::RNG rng(12345);
-		for (size_t i = 0; i < frame->corners.size(); i++)
+		for (size_t i = 0; i < corners.size(); i++)
 		{
-			circle(copy, frame->corners[i], radius, cv::Scalar(rng.uniform(0, 255), rng.uniform(0, 256), rng.uniform(0, 256)), FILLED);
+			circle(copy, corners[i], radius, cv::Scalar(rng.uniform(0, 255), rng.uniform(0, 256), rng.uniform(0, 256)), FILLED);
 		}
 
 		imshow("Features", copy);
@@ -167,10 +172,13 @@ void FeatureProcessor::shiTomasi(Frame* frame) {
 	cv::Size winSize = cv::Size(5, 5);
 	cv::Size zeroZone = cv::Size(-1, -1);
 	cv::TermCriteria criteria = TermCriteria(TermCriteria::EPS + TermCriteria::COUNT, 40, 0.001);
-	cornerSubPix(src_gray, frame->corners, winSize, zeroZone, criteria);
-	for (size_t i = 0; i < frame->corners.size(); i++)
+	cornerSubPix(src_gray, corners, winSize, zeroZone, criteria);
+
+	frame->setCorners(corners);
+
+	for (size_t i = 0; i < corners.size(); i++)
 	{
-		std::cout << " -- Refined Corner [" << i << "]  (" << frame->corners[i].x << "," << frame->corners[i].y << ")" << std::endl;
+		std::cout << " -- Refined Corner [" << i << "]  (" << corners[i].x << "," << corners[i].y << ")" << std::endl;
 	}
 }
 
@@ -178,12 +186,18 @@ void FeatureProcessor::surf(Frame* frame) {
 
 	//-- Step 1: Detect the keypoints using SURF Detector and create descriptors
 	if (m_surfDetector) {
-		m_surfDetector->detectAndCompute(frame->color, noArray(), frame->keypoints, frame->descriptors);
+		vector<cv::KeyPoint> keypoints;
+		Mat descriptors;
+
+		m_surfDetector->detectAndCompute(frame->getColor(), noArray(), keypoints, descriptors);
+
+		frame->setDescriptors(descriptors);
+		frame->setKeypoints(keypoints);
 
 		if (m_drawFeatures) {
 			//-- Draw keypoints
 			Mat img_keypoints;
-			drawKeypoints(frame->color, frame->keypoints, img_keypoints);
+			drawKeypoints(frame->getColor(), frame->getKeypoints(), img_keypoints);
 			//-- Show detected (drawn) keypoints
 			imshow("Features", img_keypoints);
 			cv::waitKey();

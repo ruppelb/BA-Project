@@ -10,15 +10,7 @@ public:
 
 	}
 
-	bool initialize() {
-		if (WITH_GT_POSE) {
-			initializeWithGTPose();
-		}
-		else {
-			initializeWithGTDepth();
-		}
-		return true;
-	}
+	bool initialize(Frame* source_frame, std::vector<DMatch> matches);
 
 private:
 	void initializeWithGTPose();

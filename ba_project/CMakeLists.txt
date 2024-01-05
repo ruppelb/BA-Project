@@ -46,7 +46,6 @@ set(HEADER_FILES
     MapPoint.h
     SceneMap.h
     Optimizer.h
-    Pose.h
     Initializer.h
 )
 
@@ -56,7 +55,6 @@ set(SOURCE_FILES
     Frame.cpp
     MapPoint.cpp
     SceneMap.cpp
-    Pose.cpp
     Initializer.cpp
 )
 

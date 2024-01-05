@@ -45,16 +45,18 @@ int reconstructRoom() {
 
 	bool initialized = false;
 	//store initial frame and the next one
-	Pose initPose = Pose(Vector3f::Zero(), Vector3f::Zero());
 	cv::Mat initColor = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
 	cv::Mat initDepth = cv::Mat(sensor.getDepthImageHeight(), sensor.getDepthImageWidth(), CV_32FC1, sensor.getDepth());
-	Frame initialFrame = Frame(initColor, initDepth);
-	initialFrame.setPose(initPose);
 
-	featureProcessor.detectFeatures(&initialFrame);
-	Initializer initer = Initializer(&initialFrame);
+	//use new to make an object with dynamic storage duration regardless of the scope
+	Frame* initialFrame = new Frame(initColor, initDepth,sensor.getTrajectory(),sensor.getColorIntrinsics());
+	initialFrame->setPose(Matrix4f::Identity());
+
+	featureProcessor.detectFeatures(initialFrame);
+
 	// the current map where all processed Keyframes and MapPoints should be stored
-	//SceneMap map = SceneMap();
+	SceneMap map;
+	Initializer initer = Initializer(initialFrame,GTDepth,&map);
 
 	int i = 0;
 	while (sensor.processNextFrame() && i < 10) {
@@ -91,20 +93,20 @@ int reconstructRoom() {
 			}
 			cv::waitKey(1);
 		}
-		Frame currentFrame = Frame(colorImg,depthImg);
+		Frame* currentFrame = new Frame(colorImg,depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics());
 
-		featureProcessor.detectFeatures(&currentFrame);
+		featureProcessor.detectFeatures(currentFrame);
 
-		std::vector<DMatch> matches = featureProcessor.matchFeatures(&initialFrame, &currentFrame);
+		std::vector<DMatch> matches = featureProcessor.matchFeatures(initialFrame, currentFrame);
 		
 		if (!initialized) {
-			initialized = initer.initialize(&currentFrame,matches);
+			initialized = initer.initialize(currentFrame,matches);
 			continue;
 		}
 		//featureProcessor.matchFeatures(&initialFrame, &currentFrame);
 		
 		// TODO tracking loop; const speed assumption, ...
-		currentFrame.getPose();
+		currentFrame->getPose();
 		
 		// add currentFrame and corresponding 3DFeature-MapPoint to the SceneMap
 		//map.addKeyFrameAndMapPoints(currentFrame);

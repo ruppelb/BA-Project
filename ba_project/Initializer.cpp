@@ -1,23 +1,59 @@
 #include "Initializer.h"
 
+Initializer::Initializer(Frame* refFrame, InitType type, SceneMap* sceneMap)
+	:m_refFrame(refFrame),m_type(type),m_sceneMap(sceneMap)
+{}
+
 bool Initializer::initialize(Frame* source_frame, std::vector<DMatch> matches)
 {
-	if (WITH_GT_POSE) {
-		initializeWithGTPose();
+	bool success = false;
+	//initialize pose
+	switch (m_type)
+	{
+	case Standard:
+		success = initPose();
+		break;
+	case GTPose:
+		success = initPoseWithGT();
+		break;
+	case GTDepth:
+		return initWithGTDepth();
+		break;
+	default:
+		break;
 	}
-	else {
-		initializeWithGTDepth();
+
+	if (success) {
+		//initialize map
+		initMap();
+		return true;
 	}
+	return false;
+}
+
+bool Initializer::initPoseWithGT()
+{
+	//TODO: get GT Pose from virtual sensor
 	return true;
 }
 
-void Initializer::initializeWithGTPose() {
-	//TODO get from virtual sensor
+bool Initializer::initWithGTDepth()
+{
+	//initial pose is identity
+	//initalize dense map using detected matches in refFrame and the corresponding GT depth values
+	return true;
 }
 
-void Initializer::initializeWithGTDepth() {
-	//TODO triangulate the two camera positions with the found initMatches
+bool Initializer::initPose()
+{
+	return true;
+}
 
-	//TODO get constant speed from the two camera's distance
-
+void Initializer::initMap()
+{
+	//Create keyframes
+	//Add keyframes to map
+	//Create Mappoints from triangulated correspondences
+	//Add Mappoints to map
+	//Global BAs
 }

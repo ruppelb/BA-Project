@@ -1,20 +1,26 @@
 #pragma once
 
 #include "Frame.h"
+#include "SceneMap.h"
 
-#define WITH_GT_POSE 1
+enum InitType{Standard, GTPose, GTDepth};
 
 class Initializer {
 public:
-	Initializer(Frame* refFrame) {
-
-	}
+	Initializer(Frame* refFrame, InitType type, SceneMap* sceneMap);
 
 	bool initialize(Frame* source_frame, std::vector<DMatch> matches);
 
 private:
-	void initializeWithGTPose();
+	bool initPoseWithGT();
 
-	void initializeWithGTDepth();
+	bool initWithGTDepth();
 
+	bool initPose();
+
+	void initMap();
+
+	InitType m_type;
+	Frame* m_refFrame;
+	SceneMap* m_sceneMap;
 };

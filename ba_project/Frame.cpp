@@ -1,20 +1,21 @@
 #include "Frame.h"
 
-Frame::Frame(cv::Mat color, cv::Mat depth)
-	:m_pose(Pose(Vector3f::Zero(), Vector3f::Zero())),m_depth(depth),m_color(color)
+Frame::Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics)
+	:m_pose(Matrix4f::Identity()),m_depth(depth),m_color(color),m_gtPose(gtPose),m_intrinsics(intrinsics)
 {}
 
-void Frame::setPose(Pose pose)
+void Frame::setPose(Matrix4f pose)
 {
 	m_pose = pose;
 	m_validPose = true;
 }
 
+/*
 void Frame::setPose(Vector3f translation, Vector3f rotation)
 {
 	m_pose = Pose(translation, rotation);
 	m_validPose = true;
-}
+}*/
 
 void Frame::setColor(cv::Mat color)
 {
@@ -41,19 +42,33 @@ void Frame::setCorners(vector<cv::Point2f> corners)
 	m_corners = corners;
 }
 
+
 Vector3f Frame::getTranslation()
 {
-	return m_pose.getTranslation();
+	//extract translation vector from pose matrix
+
+	return m_pose.block<3, 1>(0, 3);
 }
 
 Vector3f Frame::getRotation()
 {
-	return m_pose.getRotation();
+	//extract rotation matrix from pose matrix
+	Matrix3f rot = m_pose.block<3, 3>(0, 0);
+
+	//convert rotation matrix to vector
+	AngleAxisf axis_angle = Eigen::AngleAxisf(rot);
+
+	return axis_angle.axis()* axis_angle.angle();
 }
 
-Pose Frame::getPose()
+Matrix4f Frame::getPose()
 {
 	return m_pose;
+}
+
+Matrix4f Frame::getGTPose()
+{
+	return m_gtPose;
 }
 
 bool Frame::hasValidPose()
@@ -74,6 +89,11 @@ cv::Mat Frame::getColor()
 cv::Mat Frame::getDepth()
 {
 	return m_depth;
+}
+
+Matrix3f Frame::getIntrinsics()
+{
+	return m_intrinsics;
 }
 
 cv::Mat Frame::getDescriptors()

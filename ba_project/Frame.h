@@ -5,17 +5,16 @@
 #include "opencv2/core.hpp"
 
 #include "MapPoint.h"
-#include "Pose.h"
 
 using namespace std;
 using namespace cv;
 
 class Frame {
 public:
-	Frame(cv::Mat color,cv::Mat depth);
+	Frame(cv::Mat color,cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics);
 
-	void setPose(Pose pose);
-	void setPose(Vector3f translation, Vector3f rotation);
+	void setPose(Matrix4f pose);
+	//void setPose(Vector3f translation, Vector3f rotation);
 	void setColor(cv::Mat color);
 	void setDepth(cv::Mat depth);
 	void setDescriptors(cv::Mat descriptors);
@@ -23,24 +22,30 @@ public:
 	void setCorners(vector<cv::Point2f> corners);
 	Vector3f getTranslation();
 	Vector3f getRotation();
-	Pose getPose();
+	Matrix4f getPose();
+	Matrix4f getGTPose();
 	bool hasValidPose();
 	std::vector<MapPoint*> getMapPoints();
 	cv::Mat getColor();
 	cv::Mat getDepth();
+	Matrix3f getIntrinsics();
 	cv::Mat getDescriptors();
 	vector<cv::KeyPoint> getKeypoints();
 	vector<cv::Point2f> getCorners();
 
 private:
+	//gt attributes
 	Mat m_color;
 	Mat m_depth;
+	Matrix3f m_intrinsics;
+	Matrix4f m_gtPose;
+
 	Mat m_descriptors;
 	// indexes from keypoint and mapPoints should be connected
 	vector<cv::KeyPoint> m_keypoints;
 	vector<MapPoint*> m_mapPoints;
 
-	Pose m_pose;
+	Matrix4f m_pose;
 	bool m_validPose = false;
 
 	//for corner detectors

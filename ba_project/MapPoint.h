@@ -14,12 +14,14 @@ class MapPoint {
 public:
 
 	MapPoint();
+	MapPoint(Vector3f worldPosition, Frame* observingFrame) {
+		m_worldPosition = worldPosition;
+		m_observingKeyframes.insert(std::make_pair(observingFrame, 0)); //TODO expand; just one mappoint per frame allowed now
+	}
 
-	Vector2f getCorresponding2DKeyPointPositon();
+	Vector2f getCorresponding2DKeyPointPositon(Frame* frame);
 
-private:
-	//TODO resolve syntax errors with Frame*
-
+//private:
 	Vector3f m_worldPosition;
 	std::map<Frame*, size_t> m_observingKeyframes; // the (value, size_t) should be the index in the mapPoint list for the (key as) keyFrame
 

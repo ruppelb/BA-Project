@@ -20,6 +20,7 @@ public:
 	void setDescriptors(cv::Mat descriptors);
 	void setKeypoints(vector<cv::KeyPoint> keypoints);
 	void setCorners(vector<cv::Point2f> corners);
+	void setMapPoints(std::vector<MapPoint*> mappoints);
 	Vector3f getTranslation();
 	Vector3f getRotation();
 	Matrix4f getPose();
@@ -32,6 +33,12 @@ public:
 	cv::Mat getDescriptors();
 	vector<cv::KeyPoint> getKeypoints();
 	vector<cv::Point2f> getCorners();
+
+	template <typename T>
+	std::ostream& operator << (std::ostream& outs)
+	{
+		return outs << "(" << m_pose.getTranslation()  << ")";
+	}
 
 private:
 	//gt attributes

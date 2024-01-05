@@ -5,6 +5,25 @@
 #include "Frame.h"
 #include "SceneMap.h"
 
+VectorXd buildMutableCeresCamera(Frame frame) {
+    // TODO could make it dependable on the cameraIntrinsics (per frame?) from the dataset/VirtualSensor
+    VectorXd camera = VectorXd(9);
+
+    // camera[0,1,2] are the angle-axis rotation as a Rodrigues’ axis-angle vector
+    camera.block(0, 0, 3, 1) = frame.getRotation().cast<double>(); //TODO as a Rodrigues’ axis-angle vector
+    // camera[3,4,5] are the translation.
+    camera.block(3, 0, 3, 1) = frame.getTranslation().cast<double>();
+
+    // simple (as in an identy) 1. focal length
+    camera[6] = 1.0f;
+    // no radial distortion.
+    camera[7] = 0.0f;
+    camera[8] = 0.0f;
+
+    return camera;
+
+}
+
 
 //copied from http://ceres-solver.org/nnls_tutorial.html#bundle-adjustment
 struct SnavelyReprojectionError {
@@ -48,12 +67,12 @@ struct SnavelyReprojectionError {
    // the client code.
    static ceres::CostFunction* Create(const double observed_x,
                                       const double observed_y) {
-     return (new ceres::AutoDiffCostFunction<SnavelyReprojectionError, 2, 9, 3>(
+     return (new ceres::NumericDiffCostFunction<SnavelyReprojectionError, ceres::CENTRAL, 2, 9, 3>(
                  new SnavelyReprojectionError(observed_x, observed_y)));
    }
 
-  double observed_x;
-  double observed_y;
+   double observed_x;
+   double observed_y;
 };
 
 /**
@@ -130,14 +149,14 @@ class GlobalBAOptimizer : public BAOptimizer {
 public:
     GlobalBAOptimizer() {}
 
-    virtual void optimizeCamerasAndMapPoints(SceneMap& initialMap) override {
+    virtual void optimizeCamerasAndMapPoints(SceneMap& optimizedMap) override {
 
         // The initial estimate of Ts and Xs is given in the map
-        SceneMap optimizedMap = initialMap;
+        //SceneMap optimizedMap = initialMap;
 
 
         // We optimize on all Cameras {rotation[3], translation[3]} and MapPoints {Vector3f}
-        SceneMap incrementMap = SceneMap();
+        //SceneMap incrementMap = SceneMap();
 
         for (int i = 0; i < m_nIterations; ++i) {
             std::cout << "BA iteration " << i << " of " << m_nIterations << std::endl;
@@ -150,7 +169,7 @@ public:
 
             // Prepare BA constraints.
             ceres::Problem problem;
-            prepareConstraints(frames, incrementMap, problem);
+            prepareConstraints(frames, optimizedMap, problem);
 
             // Configure options for the solver.
             ceres::Solver::Options options;
@@ -171,38 +190,20 @@ public:
         }
 
         // Store result
-        initialMap = optimizedMap;
+        //initialMap = optimizedMap;
     }
 
 
 private:
-    VectorXf buildMutableCeresCamera(Frame frame){
-        // TODO could make it dependable on the cameraIntrinsics (per frame?) from the dataset/VirtualSensor
-        VectorXf camera = VectorXf(9);
-
-        // camera[0,1,2] are the angle-axis rotation as a Rodrigues’ axis-angle vector
-        camera.block(0, 0, 3, 0) = frame.getRotation(); //TODO as a Rodrigues’ axis-angle vector
-        // camera[3,4,5] are the translation.
-        camera.block(0, 3, 3, 0) = frame.getTranslation();
-
-        // simple (as in an identy) 1. focal length
-        camera[6] = 1.0f;
-        // no radial distortion.
-        camera[7] = 0.0f;
-        camera[8] = 0.0f;
-
-        return camera;
-
-    }
-
+    
     void configureSolver(ceres::Solver::Options& options) {
         // Ceres options.
         options.trust_region_strategy_type = ceres::LEVENBERG_MARQUARDT;
         options.use_nonmonotonic_steps = false;
-        options.linear_solver_type = ceres::DENSE_SCHUR; //Ceres tutorial says that it is "well large for DENSE_QR anyways"
+        options.linear_solver_type = ceres::DENSE_SCHUR; //DENSE_SCHUR advised; Ceres tutorial says that it is "well large for DENSE_QR anyways"
         options.minimizer_progress_to_stdout = 1;
         options.max_num_iterations = 1;
-        options.num_threads = 8;
+        options.num_threads = 4;
     }
 
     void prepareConstraints(const std::vector<Frame*> &frames, SceneMap& incrementMap, ceres::Problem& problem) const {
@@ -211,19 +212,22 @@ private:
             auto frame = frames[i];
             // auto keyPoints = frames.get2DKeyPointPositons(); //TODO are there 2dkeypoints stored for each frame?
             auto visibleMapPoints = frame->getMapPoints();
+            auto ceresCamera = buildMutableCeresCamera(*frame);
 
             for (int j = 0; j < visibleMapPoints.size(); ++j) {
                 auto mapPoint = visibleMapPoints.at(j);
 
                 ceres::CostFunction* cost_function =
                     SnavelyReprojectionError::Create(
-                        mapPoint->getCorresponding2DKeyPointPositon().x(),
-                        mapPoint->getCorresponding2DKeyPointPositon().y());
-                //problem.AddResidualBlock(cost_function,
-                //                        nullptr /* squared loss */,
-                //                        incrementMap.getMutableCameraForFrame(frame)->data(),
-                //                        incrementMap.getMutable3DPointForMapPoint(mapPoint)->data());
-                // after Solve() the new increment for camera and point is stored; TODO find out where to store it exactly
+                        mapPoint->getCorresponding2DKeyPointPositon(frame).x(),
+                        mapPoint->getCorresponding2DKeyPointPositon(frame).y());
+                //TODO could be improved with parameter blocks???
+                //expects double*
+                problem.AddResidualBlock(cost_function,
+                    nullptr /* squared loss */,
+                    (ceresCamera).data(), //incrementMap.getMutableCameraForFrame(frame)->data(),
+                    ((Vector3d)(mapPoint->m_worldPosition).cast<double>()).data());//incrementMap.getMutable3DPointForMapPoint(mapPoint)->data());
+                 //after Solve() the new increment for camera and point is stored; TODO find out where to store it exactly
             }
         }
     }

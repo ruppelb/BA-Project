@@ -54,7 +54,7 @@ int reconstructRoom() {
 	featureProcessor.detectFeatures(&initialFrame);
 	Initializer initer = Initializer(&initialFrame);
 	// the current map where all processed Keyframes and MapPoints should be stored
-	//SceneMap map = SceneMap();
+	SceneMap map = SceneMap();
 
 	int i = 0;
 	while (sensor.processNextFrame() && i < 10) {
@@ -105,15 +105,27 @@ int reconstructRoom() {
 		
 		// TODO tracking loop; const speed assumption, ...
 		currentFrame.getPose();
+
+		// TEMP add dummy values for optimizer testing; TODO need better values for optimizer test
+		currentFrame.setPose(Pose(Vector3f((float) i, i+5.f, i-3.f), Vector3f(0.f, 0.f, 0.f)));
+		currentFrame.setMapPoints(std::vector<MapPoint*> {&MapPoint(Vector3f(0.f, 0.f, 5.f), &currentFrame)});
+		std::vector<KeyPoint> kpts {KeyPoint(i, i, 1.f)};
+		currentFrame.setKeypoints(kpts);
 		
 		// add currentFrame and corresponding 3DFeature-MapPoint to the SceneMap
-		//map.addKeyFrameAndMapPoints(currentFrame);
+		//currentFrame.setKeypoints(std::vector<KeyPoint> {KeyPoint()});
+		map.addKeyFrameAndMapPoints(&currentFrame);
+		//std::cout << (map.getKeyFrames()[0])->getPose().getTranslation() << std::endl;
+		//std::cout << (map.getKeyFrames()[0])->getMapPoints()[0]->m_worldPosition << std::endl;
+		//std::cout << ((map.getKeyFrames()[0])->getKeypoints()[0].pt) << std::endl;
 
 		i++;
 	}
 	//after processing each frame call the GlobalBAOptimizer
 	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
-	//optimizer.optimizeCamerasAndMapPoints(map);
+	optimizer.optimizeCamerasAndMapPoints(map);
+
+	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
 
 	cv::destroyAllWindows();
 	return 0;

@@ -41,6 +41,11 @@ void Frame::setCorners(vector<cv::Point2f> corners)
 	m_corners = corners;
 }
 
+void Frame::setMapPoints(vector<MapPoint*> mappoints)
+{
+	m_mapPoints = mappoints;
+}
+
 Vector3f Frame::getTranslation()
 {
 	return m_pose.getTranslation();

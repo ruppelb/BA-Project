@@ -38,11 +38,8 @@ struct SnavelyReprojectionError {
                   const T* const point,
                   T* residuals) const {
     T p[3];
-    //cout << "Camera: \n" << camera[0] << "\n" << camera[1] << "\n" << camera[2] << "\n" << camera[3] << "\n" << camera[4] << "\n" << camera[5] << "\n" << camera[6] << "\n" << camera[7] << "\n" << camera[8] << endl;
-    //cout << "Initial: \n" << point[0] << "\n" << point[1] << "\n" << point[2] << endl;
     // camera[0,1,2] are the angle-axis rotation.
     ceres::AngleAxisRotatePoint(camera, point, p);
-    //cout << "Result: \n" << p[0] << "\n" << p[1] << "\n" << p[2] << endl;
     // camera[3,4,5] are the translation.
     p[0] += camera[3]; p[1] += camera[4]; p[2] += camera[5];
 
@@ -87,7 +84,7 @@ struct SnavelyReprojectionError {
 class BAOptimizer {
 public:
     BAOptimizer() :
-        m_nIterations(20)
+        m_nIterations(10)
         // ,m_cameraIntrinsics{ Eigen::Matrix3f::Identity() }
     { }
 
@@ -164,28 +161,30 @@ public:
         // We optimize on all Cameras {rotation[3], translation[3]} and MapPoints {Vector3f}
         //SceneMap incrementMap = SceneMap();
 
+        auto frames = optimizedMap.getKeyFrames();
+        auto points = optimizedMap.getMapPoints();
+
+        // TODO optional filtering of correspondences (possibly partly done in the FeatureProcessor?)
+        // pruneCorrespondences(transformedNormals, target.getNormals(), matches);
+
+        // Prepare BA constraints.
+        ceres::Problem problem;
+        prepareConstraints(frames, points, optimizedMap, problem);
+
+        // Configure options for the solver.
+        ceres::Solver::Options options;
+        configureSolver(options);
+
+        cout << optimizedPoses[0] << endl;
+
         for (int i = 0; i < m_nIterations; ++i) {
             std::cout << "BA iteration " << i << " of " << m_nIterations << std::endl;
             clock_t begin = clock();
-
-            auto frames = optimizedMap.getKeyFrames();
-            auto points = optimizedMap.getMapPoints();
-
-            // TODO optional filtering of correspondences (possibly partly done in the FeatureProcessor?)
-            // pruneCorrespondences(transformedNormals, target.getNormals(), matches);
-
-            // Prepare BA constraints.
-            ceres::Problem problem;
-            prepareConstraints(frames, points, optimizedMap, problem);
-
-            // Configure options for the solver.
-            ceres::Solver::Options options;
-            configureSolver(options);
-
             // Run the solver (for one iteration).
             ceres::Solver::Summary summary;
             ceres::Solve(options, &problem, &summary);
             std::cout << summary.BriefReport() << std::endl;
+            cout << optimizedPoses[0] << endl;
             //std::cout << summary.FullReport() << std::endl;
 
             // TODO Update the current/optimizedSceneMap with all cameras and MapPoints from the incrementMap
@@ -209,8 +208,9 @@ private:
         options.use_nonmonotonic_steps = false;
         options.linear_solver_type = ceres::DENSE_SCHUR; //DENSE_SCHUR advised; Ceres tutorial says that it is "well large for DENSE_QR anyways"
         options.minimizer_progress_to_stdout = 1;
-        options.max_num_iterations = 10;
+        options.max_num_iterations = 300;
         options.num_threads = 4;
+        options.logging_type = ceres::SILENT;
     }
 
     void prepareConstraints(const std::vector<Frame*> &frames, const std::vector<MapPoint*> &points, SceneMap& incrementMap, ceres::Problem& problem) const {

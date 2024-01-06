@@ -10,13 +10,6 @@ void Frame::setPose(Matrix4f pose)
 	m_validPose = true;
 }
 
-/*
-void Frame::setPose(Vector3f translation, Vector3f rotation)
-{
-	m_pose = Pose(translation, rotation);
-	m_validPose = true;
-}*/
-
 void Frame::setColor(cv::Mat color)
 {
 	m_color = color;
@@ -62,7 +55,7 @@ Vector3f Frame::getRotation()
 
 	//convert rotation matrix to vector
 	AngleAxisf axis_angle = Eigen::AngleAxisf(rot);
-
+	//cout << "Axis:\n" << axis_angle.axis() << "\n Angle: \n" << axis_angle.angle() << "\n ende" << endl;
 	return axis_angle.axis()* axis_angle.angle();
 }
 

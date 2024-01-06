@@ -106,17 +106,22 @@ int reconstructRoom() {
 		//featureProcessor.matchFeatures(&initialFrame, &currentFrame);
 		
 		// TODO tracking loop; const speed assumption, ...
-		currentFrame.getPose();
+		currentFrame->getPose();
 
 		// TEMP add dummy values for optimizer testing; TODO need better values for optimizer test
-		currentFrame.setPose(Pose(Vector3f((float) i, i+5.f, i-3.f), Vector3f(0.f, 0.f, 0.f)));
-		currentFrame.setMapPoints(std::vector<MapPoint*> {&MapPoint(Vector3f(0.f, 0.f, 5.f), &currentFrame)});
+		Matrix4f testpose = Matrix4f::Identity();
+		testpose.block<3, 1>(0, 3) = Vector3f((float)i, i + 5.f, i - 3.f);
+		AngleAxisf a = AngleAxisf(0.25f, Vector3f(1.f, 0.f, 0.f));
+		testpose.block<3, 3>(0, 0) = a.toRotationMatrix();
+
+		currentFrame->setPose(testpose);
+		currentFrame->setMapPoints(std::vector<MapPoint*> {&MapPoint(Vector3f(0.f, 0.f, 5.f), currentFrame)});
 		std::vector<KeyPoint> kpts {KeyPoint(i, i, 1.f)};
-		currentFrame.setKeypoints(kpts);
+		currentFrame->setKeypoints(kpts);
 		
 		// add currentFrame and corresponding 3DFeature-MapPoint to the SceneMap
 		//currentFrame.setKeypoints(std::vector<KeyPoint> {KeyPoint()});
-		map.addKeyFrameAndMapPoints(&currentFrame);
+		map.addKeyFrameAndMapPoints(currentFrame);
 		//std::cout << (map.getKeyFrames()[0])->getPose().getTranslation() << std::endl;
 		//std::cout << (map.getKeyFrames()[0])->getMapPoints()[0]->m_worldPosition << std::endl;
 		//std::cout << ((map.getKeyFrames()[0])->getKeypoints()[0].pt) << std::endl;

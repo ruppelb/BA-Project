@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vector>
+#include <iostream>
 #include "Eigen.h"
 #include "opencv2/core.hpp"
 
@@ -14,7 +15,6 @@ public:
 	Frame(cv::Mat color,cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics);
 
 	void setPose(Matrix4f pose);
-	//void setPose(Vector3f translation, Vector3f rotation);
 	void setColor(cv::Mat color);
 	void setDepth(cv::Mat depth);
 	void setDescriptors(cv::Mat descriptors);

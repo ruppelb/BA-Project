@@ -11,7 +11,7 @@
 #include <opencv2/xfeatures2d/nonfree.hpp>
 #include <opencv2/imgproc.hpp>
 
-#include "Frame.h"
+class Frame;
 
 enum FeatureType {HarrisCorner,ShiTomasi,SURF,None};
 

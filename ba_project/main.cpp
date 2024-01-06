@@ -49,10 +49,8 @@ int reconstructRoom() {
 	cv::Mat initDepth = cv::Mat(sensor.getDepthImageHeight(), sensor.getDepthImageWidth(), CV_32FC1, sensor.getDepth());
 
 	//use new to make an object with dynamic storage duration regardless of the scope
-	Frame* initialFrame = new Frame(initColor, initDepth,sensor.getTrajectory(),sensor.getColorIntrinsics());
+	Frame* initialFrame = new Frame(initColor, initDepth,sensor.getTrajectory(),sensor.getColorIntrinsics(),&featureProcessor);
 	initialFrame->setPose(Matrix4f::Identity());
-
-	featureProcessor.detectFeatures(initialFrame);
 
 	// the current map where all processed Keyframes and MapPoints should be stored
 	SceneMap map;
@@ -93,9 +91,7 @@ int reconstructRoom() {
 			}
 			cv::waitKey(1);
 		}
-		Frame* currentFrame = new Frame(colorImg,depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics());
-
-		featureProcessor.detectFeatures(currentFrame);
+		Frame* currentFrame = new Frame(colorImg,depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(),&featureProcessor);
 
 		std::vector<DMatch> matches = featureProcessor.matchFeatures(initialFrame, currentFrame);
 		
@@ -109,20 +105,25 @@ int reconstructRoom() {
 		currentFrame->getPose();
 
 		// TEMP add dummy values for optimizer testing; TODO need better values for optimizer test
+		/*
 		Matrix4f testpose = Matrix4f::Identity();
 		testpose.block<3, 1>(0, 3) = Vector3f((float)i, i + 5.f, i - 3.f);
 		AngleAxisf a = AngleAxisf(0.25f, Vector3f(1.f, 0.f, 0.f));
-		testpose.block<3, 3>(0, 0) = a.toRotationMatrix();
-		MapPoint* testMapPoint = new MapPoint(Vector3f(0.f, 0.f, 5.f), currentFrame);
+		testpose.block<3, 3>(0, 0) = a.toRotationMatrix();*/
+		Vector3f test = (currentFrame->getGTPose() * Vector3f(0.f, 0.f, 5.f).homogeneous()).hnormalized();
 
-		currentFrame->setPose(testpose);
-		currentFrame->setMapPoints(std::vector<MapPoint*> {testMapPoint});
-		std::vector<KeyPoint> kpts {KeyPoint(i, i, 1.f)};
-		currentFrame->setKeypoints(kpts);
-		
+		MapPoint* testMapPoint = new MapPoint(test, currentFrame,0);
+
+		currentFrame->setPose(currentFrame->getGTPose());
+		//currentFrame->setMapPoints(std::vector<MapPoint*> {testMapPoint});
+		currentFrame->addAssociatedMapPoint(0, testMapPoint);
+		//std::vector<KeyPoint> kpts {KeyPoint(i, i, 1.f)};
+		//currentFrame->setKeypoints(kpts);
+
 		// add currentFrame and corresponding 3DFeature-MapPoint to the SceneMap
 		//currentFrame.setKeypoints(std::vector<KeyPoint> {KeyPoint()});
-		map.addKeyFrameAndMapPoints(currentFrame);
+		map.addKeyFrame(currentFrame);
+		map.addMapPoint(testMapPoint);
 		//std::cout << (map.getKeyFrames()[0])->getPose().getTranslation() << std::endl;
 		//std::cout << (map.getKeyFrames()[0])->getMapPoints()[0]->m_worldPosition << std::endl;
 		//std::cout << ((map.getKeyFrames()[0])->getKeypoints()[0].pt) << std::endl;

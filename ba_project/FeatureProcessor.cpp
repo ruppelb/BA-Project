@@ -1,5 +1,5 @@
 #include "FeatureProcessor.h"
-
+#include "Frame.h"
 
 using namespace cv;
 using namespace std;

@@ -1,8 +1,11 @@
 #include "Frame.h"
 
-Frame::Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics)
-	:m_pose(Matrix4f::Identity()),m_depth(depth),m_color(color),m_gtPose(gtPose),m_intrinsics(intrinsics)
-{}
+Frame::Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp)
+	:m_pose(Matrix4f::Identity()),m_depth(depth),m_color(color),m_gtPose(gtPose),m_intrinsics(intrinsics),m_fp(fp)
+{
+	m_fp->detectFeatures(this);
+	m_mapPoints = std::vector<MapPoint*>(m_keypoints.size());
+}
 
 void Frame::setPose(Matrix4f pose)
 {
@@ -39,6 +42,11 @@ void Frame::setCorners(vector<cv::Point2f> corners)
 void Frame::setMapPoints(vector<MapPoint*> mappoints)
 {
 	m_mapPoints = mappoints;
+}
+
+void Frame::addAssociatedMapPoint(int index, MapPoint* mapPoint)
+{
+	m_mapPoints[index] = mapPoint;
 }
 
 Vector3f Frame::getTranslation()

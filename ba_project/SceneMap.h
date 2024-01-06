@@ -13,11 +13,11 @@ protected:
 	vector<Frame*> m_keyframes;
 	vector<MapPoint*> m_mapPoints;
 public:
-	SceneMap() {
-
-	}
-	void addKeyFrameAndMapPoints(Frame* frame);
+	SceneMap();
+	void addKeyFrame(Frame* frame);
+	void addMapPoint(MapPoint* point);
 	std::vector<Frame*> getKeyFrames();
+	std::vector<MapPoint*> getMapPoints();
 	std::vector<float> getMutableCameraForFrame(Frame& frame);
 	std::vector<float> getMutable3DPointForMapPoint(MapPoint& mapPoint);
 };

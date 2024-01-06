@@ -4,6 +4,7 @@
 #include <iostream>
 #include "Eigen.h"
 #include "opencv2/core.hpp"
+#include "FeatureProcessor.h"
 
 #include "MapPoint.h"
 
@@ -12,7 +13,7 @@ using namespace cv;
 
 class Frame {
 public:
-	Frame(cv::Mat color,cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics);
+	Frame(cv::Mat color,cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp);
 
 	void setPose(Matrix4f pose);
 	void setColor(cv::Mat color);
@@ -21,6 +22,7 @@ public:
 	void setKeypoints(vector<cv::KeyPoint> keypoints);
 	void setCorners(vector<cv::Point2f> corners);
 	void setMapPoints(std::vector<MapPoint*> mappoints);
+	void addAssociatedMapPoint(int index, MapPoint* mapPoint);
 	Vector3f getTranslation();
 	Vector3f getRotation();
 	Matrix4f getPose();
@@ -57,6 +59,7 @@ private:
 
 	//for corner detectors
 	vector<cv::Point2f> m_corners;
+	FeatureProcessor* m_fp;
 };
 
 //class KeyFrame : Frame {

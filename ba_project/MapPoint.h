@@ -13,7 +13,7 @@ using namespace cv;
 class MapPoint {
 public:
 
-	MapPoint(Vector3f worldPosition, Frame* observingFrame);
+	MapPoint(Vector3f worldPosition, Frame* observingFrame, size_t indexInFrame);
 
 	Vector2f getCorresponding2DKeyPointPositon(Frame* frame);
 

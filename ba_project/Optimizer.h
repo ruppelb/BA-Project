@@ -226,7 +226,7 @@ private:
                 problem.AddResidualBlock(cost_function,
                     nullptr /* squared loss */,
                     (ceresCamera).data(), //incrementMap.getMutableCameraForFrame(frame)->data(),
-                    ((Vector3d)(mapPoint->m_worldPosition).cast<double>()).data());//incrementMap.getMutable3DPointForMapPoint(mapPoint)->data());
+                    ((Vector3d)(mapPoint->getPosition()).cast<double>()).data());//incrementMap.getMutable3DPointForMapPoint(mapPoint)->data());
                  //after Solve() the new increment for camera and point is stored; TODO find out where to store it exactly
             }
         }

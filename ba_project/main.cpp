@@ -113,9 +113,10 @@ int reconstructRoom() {
 		testpose.block<3, 1>(0, 3) = Vector3f((float)i, i + 5.f, i - 3.f);
 		AngleAxisf a = AngleAxisf(0.25f, Vector3f(1.f, 0.f, 0.f));
 		testpose.block<3, 3>(0, 0) = a.toRotationMatrix();
+		MapPoint* testMapPoint = new MapPoint(Vector3f(0.f, 0.f, 5.f), currentFrame);
 
 		currentFrame->setPose(testpose);
-		currentFrame->setMapPoints(std::vector<MapPoint*> {&MapPoint(Vector3f(0.f, 0.f, 5.f), currentFrame)});
+		currentFrame->setMapPoints(std::vector<MapPoint*> {testMapPoint});
 		std::vector<KeyPoint> kpts {KeyPoint(i, i, 1.f)};
 		currentFrame->setKeypoints(kpts);
 		

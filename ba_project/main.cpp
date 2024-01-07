@@ -44,6 +44,7 @@ int reconstructRoom() {
 	estimatedPoses.push_back(currentCameraToWorld.inverse());
 
 	bool initialized = false;
+	bool firstInit = true;
 	//store initial frame and the next one
 	cv::Mat initColor = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
 	cv::Mat initDepth = cv::Mat(sensor.getDepthImageHeight(), sensor.getDepthImageWidth(), CV_32FC1, sensor.getDepth());
@@ -51,6 +52,8 @@ int reconstructRoom() {
 	//use new to make an object with dynamic storage duration regardless of the scope
 	Frame* initialFrame = new Frame(initColor, initDepth,sensor.getTrajectory(),sensor.getColorIntrinsics(),&featureProcessor);
 	initialFrame->setPose(Matrix4f::Identity());
+
+	Frame* lastFrame = nullptr;
 
 	// the current map where all processed Keyframes and MapPoints should be stored
 	SceneMap map;
@@ -91,14 +94,28 @@ int reconstructRoom() {
 			}
 			cv::waitKey(1);
 		}
+
 		Frame* currentFrame = new Frame(colorImg,depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(),&featureProcessor);
 
-		std::vector<DMatch> matches = featureProcessor.matchFeatures(initialFrame, currentFrame);
-		
 		if (!initialized) {
-			initialized = initer.initialize(currentFrame,matches);
+			if (!firstInit){
+				//set first frame again
+				initialFrame = currentFrame;
+			}
+			else {
+				std::vector<DMatch> matches = featureProcessor.matchFeatures(initialFrame, currentFrame);
+				
+				if (matches.size() > 100) {
+					initialized = initer.initialize(currentFrame, matches);
+				}
+				else {
+					delete initialFrame;
+					firstInit = false;
+				}
+			}
 			continue;
 		}
+		
 		//featureProcessor.matchFeatures(&initialFrame, &currentFrame);
 		
 		// TODO tracking loop; const speed assumption, ...

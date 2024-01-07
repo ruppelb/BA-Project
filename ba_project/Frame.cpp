@@ -87,6 +87,14 @@ std::vector<MapPoint*> Frame::getMapPoints()
 	return m_mapPoints;
 }
 
+MapPoint* Frame::getMapPoint(int index)
+{
+	if (index >= 0 && index < m_mapPoints.size()) {
+		return m_mapPoints[index];
+	}
+	return nullptr;
+}
+
 cv::Mat Frame::getColor()
 {
 	return m_color;

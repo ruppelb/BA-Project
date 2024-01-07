@@ -7,17 +7,18 @@ Initializer::Initializer(Frame* refFrame, InitType type, SceneMap* sceneMap)
 bool Initializer::initialize(Frame* source_frame, std::vector<DMatch> matches)
 {
 	bool success = false;
+
 	//initialize pose
 	switch (m_type)
 	{
 	case Standard:
-		success = initPose();
+		success = initPose(source_frame,matches);
 		break;
 	case GTPose:
-		success = initPoseWithGT();
+		success = initPoseWithGT(source_frame, matches);
 		break;
 	case GTDepth:
-		return initWithGTDepth();
+		return initWithGTDepth(source_frame, matches);
 		break;
 	default:
 		break;
@@ -25,31 +26,32 @@ bool Initializer::initialize(Frame* source_frame, std::vector<DMatch> matches)
 
 	if (success) {
 		//initialize map
-		initMap();
+		initMap(source_frame, matches);
 		return true;
 	}
 	return false;
 }
 
-bool Initializer::initPoseWithGT()
+bool Initializer::initPoseWithGT(Frame* source_frame, std::vector<DMatch> matches)
 {
 	//TODO: get GT Pose from virtual sensor
 	return true;
 }
 
-bool Initializer::initWithGTDepth()
+bool Initializer::initWithGTDepth(Frame* source_frame, std::vector<DMatch> matches)
 {
 	//initial pose is identity
-	//initalize dense map using detected matches in refFrame and the corresponding GT depth values
+	//initalize dense map using detected features in refFrame and the corresponding GT depth values
+
 	return true;
 }
 
-bool Initializer::initPose()
+bool Initializer::initPose(Frame* source_frame, std::vector<DMatch> matches)
 {
 	return true;
 }
 
-void Initializer::initMap()
+void Initializer::initMap(Frame* source_frame, std::vector<DMatch> matches)
 {
 	//Create keyframes
 	//Add keyframes to map

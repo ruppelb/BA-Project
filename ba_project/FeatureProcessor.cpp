@@ -43,11 +43,10 @@ vector<DMatch> FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2)
 		std::vector< std::vector<DMatch> > knn_matches;
 		matcher->knnMatch(frame1->getDescriptors(), frame2->getDescriptors(), knn_matches, 2);
 		//-- Filter matches using the Lowe's ratio test
-		const float ratio_thresh = 0.7f;
 		std::vector<DMatch> good_matches;
 		for (size_t i = 0; i < knn_matches.size(); i++)
 		{
-			if (knn_matches[i][0].distance < ratio_thresh * knn_matches[i][1].distance)
+			if (knn_matches[i][0].distance < m_ratio_thresh * knn_matches[i][1].distance)
 			{
 				good_matches.push_back(knn_matches[i][0]);
 			}

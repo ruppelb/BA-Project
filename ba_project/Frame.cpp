@@ -13,6 +13,21 @@ void Frame::setPose(Matrix4f pose)
 	m_validPose = true;
 }
 
+void Frame::setPoseFromRotTrans(VectorXf pose) {
+	//set translation
+	Vector3f trans = pose.block(3, 0, 3, 1);
+	m_pose.block(0, 3, 3, 1) = trans;
+
+	//set rotation
+	Vector3f rotAngles = pose.block(0, 0, 3, 1);
+
+	//convert rotation vector to matrix
+	auto axis_angle = Eigen::AngleAxisf(rotAngles.x(), Vector3f::UnitX())
+					* Eigen::AngleAxisf(rotAngles.y(), Vector3f::UnitY())
+					* Eigen::AngleAxisf(rotAngles.z(), Vector3f::UnitZ());	
+	m_pose.block<3, 3>(0, 0) = axis_angle.toRotationMatrix().inverse();
+}
+
 void Frame::setColor(cv::Mat color)
 {
 	m_color = color;
@@ -53,18 +68,18 @@ Vector3f Frame::getTranslation()
 {
 	//extract translation vector from pose matrix
 
-	return m_pose.block<3, 1>(0, 3);
+	return m_pose.inverse().block<3, 1>(0, 3);
 }
 
 Vector3f Frame::getRotation()
 {
 	//extract rotation matrix from pose matrix
-	Matrix3f rot = m_pose.block<3, 3>(0, 0);
+	Matrix3f rot = m_pose.inverse().block<3, 3>(0, 0);
 
 	//convert rotation matrix to vector
 	AngleAxisf axis_angle = Eigen::AngleAxisf(rot);
 	//cout << "Axis:\n" << axis_angle.axis() << "\n Angle: \n" << axis_angle.angle() << "\n ende" << endl;
-	return axis_angle.axis()* axis_angle.angle();
+	return axis_angle.axis() * axis_angle.angle();
 }
 
 Matrix4f Frame::getPose()

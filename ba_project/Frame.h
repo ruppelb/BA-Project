@@ -30,6 +30,7 @@ public:
 	Matrix4f getGTPose();
 	bool hasValidPose();
 	std::vector<MapPoint*> getMapPoints();
+	MapPoint* getMapPoint(int index);
 	cv::Mat getColor();
 	cv::Mat getDepth();
 	Matrix3f getIntrinsics();
@@ -61,6 +62,8 @@ private:
 	//for corner detectors
 	vector<cv::Point2f> m_corners;
 	FeatureProcessor* m_fp;
+
+	//vector<vector<vector <int>>> pixelToFeature; //map of feature ids per pixel w*h*features (multiple features since we have subpixel precision points)
 };
 
 //class KeyFrame : Frame {

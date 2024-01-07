@@ -12,13 +12,13 @@ public:
 	bool initialize(Frame* source_frame, std::vector<DMatch> matches);
 
 private:
-	bool initPoseWithGT();
+	bool initPoseWithGT(Frame* source_frame, std::vector<DMatch> matches);
 
-	bool initWithGTDepth();
+	bool initWithGTDepth(Frame* source_frame, std::vector<DMatch> matches);
 
-	bool initPose();
+	bool initPose(Frame* source_frame, std::vector<DMatch> matches);
 
-	void initMap();
+	void initMap(Frame* source_frame, std::vector<DMatch> matches);
 
 	InitType m_type;
 	Frame* m_refFrame;

@@ -1,7 +1,6 @@
 #pragma once
 
-#include "Frame.h"
-#include "SceneMap.h"
+#include "Optimizer.h"
 
 enum InitType{Standard, GTPose, GTDepth};
 

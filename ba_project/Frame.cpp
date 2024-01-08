@@ -107,5 +107,25 @@ vector<cv::Point2f> Frame::getCorners()
 	return m_corners;
 }
 
+cv::Mat Frame::getIntrinsicsAsCVMat(){
+    cv::Mat cvMat(3, 3, CV_32F);
+    for (int i = 0; i < m_intrinsics.rows(); ++i) {
+        for (int j = 0; j < m_intrinsics.cols(); ++j) {
+            cvMat.at<float>(i, j) = m_intrinsics(i, j);
+        }
+    }
+    return cvMat;
+}
+
+cv::Mat Frame::getPoseAsCVMat(){
+    cv::Mat cvMat(3, 3, CV_32F);
+    for (int i = 0; i < m_pose.rows(); ++i) {
+        for (int j = 0; j < m_pose.cols(); ++j) {
+            cvMat.at<float>(i, j) = m_pose(i, j);
+        }
+    }
+    return cvMat;
+}
+
 
 

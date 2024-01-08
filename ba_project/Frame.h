@@ -24,6 +24,7 @@ public:
 	void setMapPoints(std::vector<MapPoint*> mappoints);
 	void addAssociatedMapPoint(int index, MapPoint* mapPoint);
 	Matrix4f getPose();
+    cv::Mat getPoseAsCVMat();
 	Matrix4f getGTPose();
 	bool hasValidPose();
 	std::vector<MapPoint*> getMapPoints();
@@ -31,7 +32,8 @@ public:
 	cv::Mat getColor();
 	cv::Mat getDepth();
 	Matrix3f getIntrinsics();
-	cv::Mat getDescriptors();
+    cv::Mat getIntrinsicsAsCVMat();
+    cv::Mat getDescriptors();
 	vector<cv::KeyPoint> getKeypoints();
 	vector<cv::Point2f> getCorners();
 
@@ -40,6 +42,7 @@ public:
 	{
 		return outs << "(" << m_pose.getTranslation()  << ")";
 	}
+
 
 private:
 	//gt attributes

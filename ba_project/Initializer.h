@@ -10,7 +10,7 @@ class Initializer {
 public:
 	Initializer(Frame* refFrame, InitType type, SceneMap* sceneMap);
 
-	bool initialize(Frame* source_frame, std::vector<DMatch> matches);
+	bool initialize(Frame* currentFrame, std::vector<DMatch> matches);
 
     bool initialize(Frame* frame1, Frame* frame2, SceneMap* map, std::vector<DMatch> *matches);
 
@@ -23,13 +23,13 @@ private:
 
     cv::Mat getCVProjectionMatrix(Frame* frame);
 
-    bool initPoseWithGT(Frame* source_frame, std::vector<DMatch> matches);
+    bool initPoseWithGT(Frame* currentFrame, std::vector<DMatch> matches);
 
-	bool initWithGTDepth(Frame* source_frame, std::vector<DMatch> matches);
+	bool initWithGTDepth(Frame* currentFrame, std::vector<DMatch> matches);
 
-	bool initPose(Frame* source_frame, std::vector<DMatch> matches);
+	bool initPose(Frame* currentFrame, std::vector<DMatch> matches);
 
-	void initMap(Frame* source_frame, std::vector<DMatch> matches);
+	void initMap(Frame* currentFrame, std::vector<DMatch> matches);
 
 	InitType m_type;
 	Frame* m_refFrame;

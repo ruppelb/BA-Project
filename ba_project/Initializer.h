@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Optimizer.h"
+#include <Eigen/Dense>
 
 
 enum InitType{Standard, GTPose, GTDepth};

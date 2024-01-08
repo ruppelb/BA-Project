@@ -106,7 +106,7 @@ int reconstructRoom() {
 				std::vector<DMatch> matches = featureProcessor.matchFeatures(initialFrame, currentFrame);
 				
 				if (matches.size() > 100) {
-					initialized = initer.initialize(currentFrame, matches);
+                    initialized = initer.initialize(initialFrame, currentFrame, &map, &matches);
 				}
 				else {
 					delete initialFrame;
@@ -116,9 +116,9 @@ int reconstructRoom() {
 			continue;
 		}
 		
-		//featureProcessor.matchFeatures(&initialFrame, &currentFrame);
-		
-		// TODO tracking loop; const speed assumption, ...
+		//vector<DMatch> matches = featureProcessor.matchFeatures(initialFrame, currentFrame);
+
+				// TODO tracking loop; const speed assumption, ...
 		currentFrame->getPose();
 
 		// TEMP add dummy values for optimizer testing; TODO need better values for optimizer test

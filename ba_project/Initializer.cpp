@@ -1,7 +1,7 @@
 #include "Initializer.h"
 #include <opencv2/opencv.hpp>
 #include <iostream>
-
+#include <opencv2/core/eigen.hpp>
 
 Initializer::Initializer(Frame* refFrame, InitType type, SceneMap* sceneMap)
 	:m_refFrame(refFrame),m_type(type),m_sceneMap(sceneMap)
@@ -257,6 +257,22 @@ bool Initializer::initWithGTDepth(Frame* currentFrame, std::vector<DMatch> match
 	Matrix4f relGTPose = m_refFrame->getGTPose().inverse() * currentFrame->getGTPose();
 	cout << "Relative Pose \n" << relPose << endl;
 	cout << "Relative GT Pose \n" << relGTPose << endl;
+
+    //triangulate remaining matches
+    std::vector<Vector3f> remainingPoints = triangulatePoints(m_refFrame, currentFrame, &noMapPointInRef);
+    for (int i = 0; i < remainingPoints.size(); i++) {
+        // Create Map point and associate with frames
+        DMatch m = noMapPointInRef[i];
+        Vector3f p = remainingPoints[i];
+
+        MapPoint * mapPoint = new MapPoint(p, m_refFrame, m.queryIdx);
+        mapPoint->addObservation(currentFrame, m.trainIdx);
+
+        m_refFrame->addAssociatedMapPoint(m.queryIdx, mapPoint);
+        currentFrame->addAssociatedMapPoint(m.trainIdx, mapPoint);
+
+        m_sceneMap->addMapPoint(mapPoint);
+    }
 
 	//add keyframes
 	m_sceneMap->addKeyFrame(m_refFrame);

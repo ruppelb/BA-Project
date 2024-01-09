@@ -66,6 +66,7 @@ bool Initializer::initialize(Frame* frame1, Frame* frame2, SceneMap* map, std::v
 
         MapPoint* mapPoint = new MapPoint(point, frame1, frame1Index);
         map->addMapPoint(mapPoint);
+        mapPoint->addObservation(frame2, frame2Index);
 
         std::cout << "MapPoint Position: " << point.x() << ", " << point.y() << ", " << point.z() << ", index in frame1: " << frame1Index << ", index in frame2: " << frame2Index << std::endl;
     }

@@ -40,12 +40,6 @@ public:
 	vector<cv::KeyPoint> getKeypoints();
 	vector<cv::Point2f> getCorners();
 
-	template <typename T>
-	std::ostream& operator << (std::ostream& outs)
-	{
-		return outs << "(" << m_pose.getTranslation()  << ")";
-	}
-
 
 private:
 	//gt attributes

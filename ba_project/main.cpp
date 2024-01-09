@@ -95,7 +95,7 @@ int main() {
 				
 				if (matches.size() > 100) {
 					cout << "Initializing" << endl;
-					initialized = initer->initialize(currentFrame, matches);//initialize(initialFrame, currentFrame, map, &matches);
+					initialized = initer->initialize(initialFrame, currentFrame, map, &matches);
 				}
 				else {
 					cout << "Resetting Initializer" << endl;

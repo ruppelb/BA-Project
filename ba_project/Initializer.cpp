@@ -7,7 +7,7 @@ Initializer::Initializer(Frame* refFrame, InitType type, SceneMap* sceneMap)
 	:m_refFrame(refFrame),m_type(type),m_sceneMap(sceneMap)
 {}
 
-bool Initializer::initialize(Frame* source_frame, std::vector<DMatch> matches)
+bool Initializer::initialize(Frame* currentFrame, std::vector<DMatch> matches)
 {
 	bool success = false;
 
@@ -15,13 +15,13 @@ bool Initializer::initialize(Frame* source_frame, std::vector<DMatch> matches)
 	switch (m_type)
 	{
 	case Standard:
-		success = initPose(source_frame,matches);
+		success = initPose(currentFrame,matches);
 		break;
 	case GTPose:
-		success = initPoseWithGT(source_frame, matches);
+		success = initPoseWithGT(currentFrame, matches);
 		break;
 	case GTDepth:
-		return initWithGTDepth(source_frame, matches);
+		return initWithGTDepth(currentFrame, matches);
 		break;
 	default:
 		break;
@@ -29,7 +29,7 @@ bool Initializer::initialize(Frame* source_frame, std::vector<DMatch> matches)
 
 	if (success) {
 		//initialize map
-		initMap(source_frame, matches);
+		initMap(currentFrame, matches);
 		return true;
 	}
 	return false;
@@ -178,26 +178,100 @@ cv::Mat Initializer::getCVProjectionMatrix(Frame* frame){
     return projMatrix;
 }
 
-bool Initializer::initPoseWithGT(Frame* source_frame, std::vector<DMatch> matches)
+bool Initializer::initPoseWithGT(Frame* currentFrame, std::vector<DMatch> matches)
 {
 	//TODO: get GT Pose from virtual sensor
 	return true;
 }
 
-bool Initializer::initWithGTDepth(Frame* source_frame, std::vector<DMatch> matches)
+bool Initializer::initWithGTDepth(Frame* currentFrame, std::vector<DMatch> matches)
 {
 	//initial pose is identity
 	//initalize dense map using detected features in refFrame and the corresponding GT depth values
+	std::vector<KeyPoint> refKeypoints = m_refFrame->getKeypoints();
+	cv::Mat refDepth = m_refFrame->getDepth();
+	Matrix3f invIntr = m_refFrame->getIntrinsics().inverse();
+	Matrix4f pose = m_refFrame->getPose();//m_refFrame->getGTPose();
+
+	for (int i = 0; i < refKeypoints.size(); i++) {
+		KeyPoint p = refKeypoints[i];
+
+		//get depth from depthMap
+		//pixel coordinates are subpixel, so we have to extract subpixel value
+		cv::Mat interpolated;
+		cv::getRectSubPix(refDepth, cv::Size(1, 1), p.pt, interpolated);
+		float depth = interpolated.at<float>(0, 0);
+
+		//sort out points with invalid depth measurement
+		if (depth == MINF) {
+			continue;
+		}
+
+		//deproject point to camera coord
+		Vector2f pixelCoords(p.pt.x, p.pt.y);
+		Vector3f cameraSpace = (invIntr * pixelCoords.homogeneous()) * depth;
+
+		//convert to world coordinates (could be omitted since initial pose is identity)
+		Vector3f worldSpace = (pose * cameraSpace.homogeneous()).hnormalized();
+
+		//Create Map point and associate with frame
+		MapPoint* mapPoint = new MapPoint(worldSpace, m_refFrame, i);
+		m_refFrame->addAssociatedMapPoint(i, mapPoint);
+
+		//Add to SceneMap
+		m_sceneMap->addMapPoint(mapPoint);
+	}
+	
+	//perform pose estimation for source frame
+	//initialize with identity and hope dense map helps to get a good pose estimate
+	currentFrame->setPose(Matrix4f::Identity());
+
+	std::vector<DMatch> noMapPointInRef;
+
+	//add mappoint references based on matches with refframe
+	for (DMatch m : matches) {
+		int refIndex = m.queryIdx;
+		int sourceIndex = m.trainIdx;
+
+		MapPoint* point = m_refFrame->getMapPoint(refIndex);
+
+		if (point != nullptr) {
+			// add cross reference
+			point->addObservation(currentFrame, sourceIndex);
+			currentFrame->addAssociatedMapPoint(sourceIndex, point);
+		}
+		else {
+			//triangulate after pose refinement
+			noMapPointInRef.push_back(m);
+		}
+	}
+	cout << "# matches: " << matches.size() << endl;
+	cout << "# correspondences: " << matches.size() - noMapPointInRef.size() << endl;
+
+	cout << "Initial Pose \n" << currentFrame->getPose() << endl;
+	//optimize pose with motion only BA
+	MotionOnlyBAOptimizer optimizer = MotionOnlyBAOptimizer();
+	optimizer.optimizeCameraPose(currentFrame);
+	cout << "Optimized Pose \n" << currentFrame->getPose() << endl;
+
+	Matrix4f relPose = m_refFrame->getPose().inverse() * currentFrame->getPose();
+	Matrix4f relGTPose = m_refFrame->getGTPose().inverse() * currentFrame->getGTPose();
+	cout << "Relative Pose \n" << relPose << endl;
+	cout << "Relative GT Pose \n" << relGTPose << endl;
+
+	//add keyframes
+	m_sceneMap->addKeyFrame(m_refFrame);
+	m_sceneMap->addKeyFrame(currentFrame);
 
 	return true;
 }
 
-bool Initializer::initPose(Frame* source_frame, std::vector<DMatch> matches)
+bool Initializer::initPose(Frame* currentFrame, std::vector<DMatch> matches)
 {
 	return true;
 }
 
-void Initializer::initMap(Frame* source_frame, std::vector<DMatch> matches)
+void Initializer::initMap(Frame* currentFrame, std::vector<DMatch> matches)
 {
 	//Create keyframes
 	//Add keyframes to map

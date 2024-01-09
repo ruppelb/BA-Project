@@ -48,7 +48,7 @@ private:
 	bool m_drawFeatures = false;
 	bool m_drawMatches = false;
 	Ptr<cv::xfeatures2d::SURF> m_surfDetector;
-	float m_ratio_thresh = 0.7f;
+	float m_ratio_thresh = 0.25f;
 };
 
 #endif

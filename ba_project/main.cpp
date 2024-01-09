@@ -87,7 +87,7 @@ int main() {
 				cout << "Creating Initializer" << endl;
 				//create initializer and set first frame 
 				initialFrame = currentFrame;
-				initer = new Initializer(initialFrame, GTDepth, map);
+				initer = new Initializer(initialFrame, Standard, map);
 				initialFrame->setPose(Matrix4f::Identity());
 			}
 			else {
@@ -95,7 +95,7 @@ int main() {
 				
 				if (matches.size() > 100) {
 					cout << "Initializing" << endl;
-					initialized = initer->initialize(initialFrame, currentFrame, map, &matches);
+					initialized = initer->initialize(currentFrame, matches);
 				}
 				else {
 					cout << "Resetting Initializer" << endl;

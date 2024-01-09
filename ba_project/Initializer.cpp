@@ -35,43 +35,6 @@ bool Initializer::initialize(Frame* currentFrame, std::vector<DMatch> matches)
 	return false;
 }
 
-bool Initializer::initialize(Frame* frame1, Frame* frame2, SceneMap* map, std::vector<DMatch> *matches) {
-    // Compute the relative pose between frame1 and frame2
-    Matrix4f relativePose = computeInitialPose(frame1, frame2, matches);
-
-    for (int i = 0; i < relativePose.rows(); ++i) {
-        for (int j = 0; j < relativePose.cols(); ++j) {
-            std::cout << relativePose(i, j);
-            if (j < relativePose.cols() - 1) std::cout << ", ";
-        }
-        std::cout << std::endl;
-    }
-
-    // Set pose of second frame
-    frame2->setPose(relativePose);
-
-    // Triangulate initial 3D points
-    std::vector<Vector3f> initialPoints = triangulatePoints(frame1, frame2, matches);
-
-    // Add initial frames and points to the map
-    map->addKeyFrame(frame1);
-    map->addKeyFrame(frame2);
-
-    for (size_t i = 0; i < initialPoints.size(); ++i) {
-        Vector3f& point = initialPoints[i];
-        DMatch& match = (*matches)[i];
-
-        int frame1Index = match.queryIdx;
-        int frame2Index = match.trainIdx;
-
-        MapPoint* mapPoint = new MapPoint(point, frame1, frame1Index);
-        map->addMapPoint(mapPoint);
-
-        std::cout << "MapPoint Position: " << point.x() << ", " << point.y() << ", " << point.z() << ", index in frame1: " << frame1Index << ", index in frame2: " << frame2Index << std::endl;
-    }
-    return true;
-}
-
 Eigen::Matrix4f Initializer::computeInitialPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches) {
     // Extract matched keypoints from both frames
     std::vector<KeyPoint> keypoints1 = frame1->getKeypoints();
@@ -257,7 +220,7 @@ bool Initializer::initWithGTDepth(Frame* currentFrame, std::vector<DMatch> match
 	Matrix4f relGTPose = m_refFrame->getGTPose().inverse() * currentFrame->getGTPose();
 	cout << "Relative Pose \n" << relPose << endl;
 	cout << "Relative GT Pose \n" << relGTPose << endl;
-
+     
     //triangulate remaining matches
     std::vector<Vector3f> remainingPoints = triangulatePoints(m_refFrame, currentFrame, &noMapPointInRef);
     for (int i = 0; i < remainingPoints.size(); i++) {
@@ -281,9 +244,21 @@ bool Initializer::initWithGTDepth(Frame* currentFrame, std::vector<DMatch> match
 	return true;
 }
 
-bool Initializer::initPose(Frame* currentFrame, std::vector<DMatch> matches)
-{
-	return true;
+bool Initializer::initPose(Frame* currentFrame, std::vector<DMatch> matches) {
+    // Compute the relative pose between frame1 and frame2
+    Matrix4f relativePose = computeInitialPose(m_refFrame, currentFrame, &matches);
+
+    for (int i = 0; i < relativePose.rows(); ++i) {
+        for (int j = 0; j < relativePose.cols(); ++j) {
+            std::cout << relativePose(i, j);
+            if (j < relativePose.cols() - 1) std::cout << ", ";
+        }
+        std::cout << std::endl;
+    }
+
+    // Set pose of second frame
+    currentFrame->setPose(relativePose);
+    return true;
 }
 
 void Initializer::initMap(Frame* currentFrame, std::vector<DMatch> matches)
@@ -292,5 +267,25 @@ void Initializer::initMap(Frame* currentFrame, std::vector<DMatch> matches)
 	//Add keyframes to map
 	//Create Mappoints from triangulated correspondences
 	//Add Mappoints to map
-	//Global BAs
+	//Global BA
+
+    // Triangulate initial 3D points
+    std::vector<Vector3f> initialPoints = triangulatePoints(m_refFrame, currentFrame, &matches);
+
+    // Add initial frames and points to the map
+    m_sceneMap->addKeyFrame(m_refFrame);
+    m_sceneMap->addKeyFrame(currentFrame);
+
+    for (size_t i = 0; i < initialPoints.size(); ++i) {
+        Vector3f& point = initialPoints[i];
+        DMatch& match = matches[i];
+
+        int frame1Index = match.queryIdx;
+        int frame2Index = match.trainIdx;
+
+        MapPoint* mapPoint = new MapPoint(point, m_refFrame, frame1Index);
+        m_sceneMap->addMapPoint(mapPoint);
+
+        std::cout << "MapPoint Position: " << point.x() << ", " << point.y() << ", " << point.z() << ", index in frame1: " << frame1Index << ", index in frame2: " << frame2Index << std::endl;
+    }
 }

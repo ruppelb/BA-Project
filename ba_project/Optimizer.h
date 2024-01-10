@@ -12,6 +12,7 @@ struct ReprojectionError {
   template <typename T>
   bool operator()(const T* const camera, const T* const point, T* residuals) const {
     const Eigen::Matrix<T, 3, 4> extr(camera);
+    const Eigen::Matrix<T, 3, 3> rot = extr.block(0, 0, 3, 3);
     const Eigen::Matrix<T, 4, 1> pos { point[0], point[1], point[2], T(1.0) };
 
     const Eigen::Matrix<T, 3, 1> p = extr * pos;
@@ -26,13 +27,16 @@ struct ReprojectionError {
 
     residuals[0] = res[0];
     residuals[1] = res[1];
+    //apply loss based on characteristics of the rotation matrix: 1. det(rot)=1 2. rot.transpose() =rot.inverse()
+    residuals[2] = ceres::abs(1.0 - rot.determinant());
+    residuals[3] = (rot.transpose() - rot.inverse()).lpNorm<1>();
     return true;
   }
 
    // Factory to hide the construction of the CostFunction object from
    // the client code.
    static ceres::CostFunction* Create(const Vector2f observedPos, const Matrix3f cameraIntrinsics) {
-       return (new ceres::AutoDiffCostFunction<ReprojectionError, 2, 12, 3>(
+       return (new ceres::AutoDiffCostFunction<ReprojectionError, 4, 12, 3>(
            new ReprojectionError(observedPos, cameraIntrinsics)));
    }
 
@@ -49,6 +53,7 @@ struct PoseOnlyReprojectionError {
     template <typename T>
     bool operator()(const T* const camera, T* residuals) const {
         const Eigen::Matrix<T, 3, 4> extr(camera);
+        const Eigen::Matrix<T, 3, 3> rot = extr.block(0, 0, 3, 3);
 
         const Eigen::Matrix<T, 3, 1> p = (extr * world_posh.cast<T>());
 
@@ -57,11 +62,14 @@ struct PoseOnlyReprojectionError {
 
         residuals[0] = res[0];
         residuals[1] = res[1];
+        //apply loss based on characteristics of the rotation matrix: 1. det(rot)=1 2. rot.transpose() =rot.inverse()
+        residuals[2] = ceres::abs(1.0 - rot.determinant());
+        residuals[3] = (rot.transpose() - rot.inverse()).lpNorm<1>();
         return true;
     }
 
     static ceres::CostFunction* Create(const Vector2f observedPos, const Matrix3f cameraIntrinsics,const Vector4f woldPosh) {
-        return (new ceres::AutoDiffCostFunction<PoseOnlyReprojectionError, 2, 12>(
+        return (new ceres::AutoDiffCostFunction<PoseOnlyReprojectionError, 4, 12>(
             new PoseOnlyReprojectionError(observedPos, cameraIntrinsics, woldPosh)));
     }
 
@@ -202,7 +210,7 @@ private:
             auto frame = frames[i];
             auto visibleMapPoints = frame->getMapPoints();
             
-            optimizedExtr[i] = frame->getGTPose().inverse().cast<double>().block(0, 0, 3, 4);
+            optimizedExtr[i] = frame->getPose().inverse().cast<double>().block(0, 0, 3, 4);
 
             for (int j = 0; j < visibleMapPoints.size(); ++j) {
                 auto mapPoint = visibleMapPoints.at(j);
@@ -305,7 +313,7 @@ private:
             auto frame = frames[i];
             auto visibleMapPoints = frame->getMapPoints();
 
-            optimizedExtr = frame->getGTPose().inverse().cast<double>().block(0, 0, 3, 4);
+            optimizedExtr = frame->getPose().inverse().cast<double>().block(0, 0, 3, 4);
 
             for (int j = 0; j < visibleMapPoints.size(); ++j) {
                 auto mapPoint = visibleMapPoints.at(j);

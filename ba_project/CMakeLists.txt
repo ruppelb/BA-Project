@@ -47,6 +47,7 @@ set(HEADER_FILES
     SceneMap.h
     Optimizer.h
     Initializer.h
+    SfMHelper.h
 )
 
 set(SOURCE_FILES 
@@ -56,6 +57,7 @@ set(SOURCE_FILES
     MapPoint.cpp
     SceneMap.cpp
     Initializer.cpp
+    SfMHelper.cpp
 )
 
 link_directories(${FreeImage_LIBRARY_DIR})

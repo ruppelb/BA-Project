@@ -1,7 +1,7 @@
 #include "Initializer.h"
 #include <opencv2/opencv.hpp>
 #include <iostream>
-
+#include <opencv2/core/eigen.hpp>
 
 Initializer::Initializer(Frame* refFrame, InitType type, SceneMap* sceneMap)
 	:m_refFrame(refFrame),m_type(type),m_sceneMap(sceneMap)
@@ -33,47 +33,6 @@ bool Initializer::initialize(Frame* currentFrame, std::vector<DMatch> matches)
 		return true;
 	}
 	return false;
-}
-
-bool Initializer::initialize(Frame* frame1, Frame* frame2, SceneMap* map, std::vector<DMatch> *matches) {
-    // Compute the relative pose between frame1 and frame2
-    Matrix4f relativePose = m_sfMHelper->recoverPose(frame1, frame2, matches);
-
-    for (int i = 0; i < relativePose.rows(); ++i) {
-        for (int j = 0; j < relativePose.cols(); ++j) {
-            std::cout << relativePose(i, j);
-            if (j < relativePose.cols() - 1) std::cout << ", ";
-        }
-        std::cout << std::endl;
-    }
-
-    // Set pose of second frame
-    frame2->setPose(relativePose);
-
-    // Triangulate initial 3D points
-    std::vector<Vector3f> initialPoints = m_sfMHelper->triangulatePoints(frame1, frame2, matches);
-
-    // Add initial frames and points to the map
-    map->addKeyFrame(frame1);
-    map->addKeyFrame(frame2);
-
-    for (size_t i = 0; i < initialPoints.size(); ++i) {
-        Vector3f& point = initialPoints[i];
-        DMatch& match = (*matches)[i];
-
-        int frame1Index = match.queryIdx;
-        int frame2Index = match.trainIdx;
-
-        MapPoint* mapPoint = new MapPoint(point, frame1, frame1Index);
-        map->addMapPoint(mapPoint);
-        mapPoint->addObservation(frame2, frame2Index);
-
-        frame1->addAssociatedMapPoint(frame1Index, mapPoint);
-        frame2->addAssociatedMapPoint(frame2Index, mapPoint);
-
-        std::cout << "MapPoint Position: " << point.x() << ", " << point.y() << ", " << point.z() << ", index in frame1: " << frame1Index << ", index in frame2: " << frame2Index << std::endl;
-    }
-    return true;
 }
 
 bool Initializer::initPoseWithGT(Frame* currentFrame, std::vector<DMatch> matches)
@@ -156,6 +115,22 @@ bool Initializer::initWithGTDepth(Frame* currentFrame, std::vector<DMatch> match
 	Matrix4f relGTPose = m_refFrame->getGTPose().inverse() * currentFrame->getGTPose();
 	cout << "Relative Pose \n" << relPose << endl;
 	cout << "Relative GT Pose \n" << relGTPose << endl;
+     
+    //triangulate remaining matches
+    std::vector<Vector3f> remainingPoints = m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &noMapPointInRef);
+    for (int i = 0; i < remainingPoints.size(); i++) {
+        // Create Map point and associate with frames
+        DMatch m = noMapPointInRef[i];
+        Vector3f p = remainingPoints[i];
+
+        MapPoint * mapPoint = new MapPoint(p, m_refFrame, m.queryIdx);
+        mapPoint->addObservation(currentFrame, m.trainIdx);
+
+        m_refFrame->addAssociatedMapPoint(m.queryIdx, mapPoint);
+        currentFrame->addAssociatedMapPoint(m.trainIdx, mapPoint);
+
+        m_sceneMap->addMapPoint(mapPoint);
+    }
 
 	//add keyframes
 	m_sceneMap->addKeyFrame(m_refFrame);
@@ -164,16 +139,44 @@ bool Initializer::initWithGTDepth(Frame* currentFrame, std::vector<DMatch> match
 	return true;
 }
 
-bool Initializer::initPose(Frame* currentFrame, std::vector<DMatch> matches)
-{
-	return true;
+bool Initializer::initPose(Frame* currentFrame, std::vector<DMatch> matches) {
+	// Compute the relative pose between frame1 and frame2
+	Matrix4f relativePose = m_sfMHelper->recoverPose(m_refFrame, currentFrame, &matches);
+
+	cout << relativePose << endl;
+
+	// Set pose of second frame
+	currentFrame->setPose(relativePose);
+
+    return true;
 }
 
 void Initializer::initMap(Frame* currentFrame, std::vector<DMatch> matches)
 {
-	//Create keyframes
-	//Add keyframes to map
-	//Create Mappoints from triangulated correspondences
-	//Add Mappoints to map
-	//Global BAs
+	// Triangulate initial 3D points
+	std::vector<Vector3f> initialPoints = m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &matches);
+
+	// Add initial frames and points to the map
+	m_sceneMap->addKeyFrame(m_refFrame);
+	m_sceneMap->addKeyFrame(currentFrame);
+
+	for (size_t i = 0; i < initialPoints.size(); ++i) {
+		Vector3f& point = initialPoints[i];
+		DMatch& match = (matches)[i];
+
+		int frame1Index = match.queryIdx;
+		int frame2Index = match.trainIdx;
+
+		MapPoint* mapPoint = new MapPoint(point, m_refFrame, frame1Index);
+		m_sceneMap->addMapPoint(mapPoint);
+		mapPoint->addObservation(currentFrame, frame2Index);
+
+		m_refFrame->addAssociatedMapPoint(frame1Index, mapPoint);
+		currentFrame->addAssociatedMapPoint(frame2Index, mapPoint);
+
+		std::cout << "MapPoint Position: " << point.x() << ", " << point.y() << ", " << point.z() << ", index in frame1: " << frame1Index << ", index in frame2: " << frame2Index << std::endl;
+	}
+
+	//TODO: Global BA
+
 }

@@ -18,8 +18,7 @@
 
 using namespace std;
 
-
-int reconstructRoom() {
+int main() {
 	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/");
 	std::string filenameBaseOut = std::string("mesh_");
 
@@ -37,30 +36,14 @@ int reconstructRoom() {
 		return -1;
 	}
 
-	// We store a first frame as a reference frame. All next frames are tracked relatively to the first frame.
-	sensor.processNextFrame();
-	PointCloud target{ sensor.getDepth(), sensor.getDepthIntrinsics(), sensor.getDepthExtrinsics(), sensor.getDepthImageWidth(), sensor.getDepthImageHeight() };
-
-	// We store the estimated camera poses.
-	std::vector<Matrix4f> estimatedPoses;
-	Matrix4f currentCameraToWorld = Matrix4f::Identity();
-	estimatedPoses.push_back(currentCameraToWorld.inverse());
-
 	bool initialized = false;
-	bool firstInit = true;
-	//store initial frame and the next one
-	cv::Mat initColor = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
-	cv::Mat initDepth = cv::Mat(sensor.getDepthImageHeight(), sensor.getDepthImageWidth(), CV_32FC1, sensor.getDepth());
-
 	//use new to make an object with dynamic storage duration regardless of the scope
-	Frame* initialFrame = new Frame(initColor, initDepth,sensor.getTrajectory(),sensor.getColorIntrinsics(),&featureProcessor);
-	initialFrame->setPose(Matrix4f::Identity());
-
+	Frame* initialFrame = nullptr;
 	Frame* lastFrame = nullptr;
 
 	// the current map where all processed Keyframes and MapPoints should be stored
-	SceneMap map;
-	Initializer initer = Initializer(initialFrame,GTDepth,&map);
+	SceneMap* map = new SceneMap();
+	Initializer* initer = static_cast<Initializer*>(NULL);
 
 	SfMHelper *sfMHelper = new SfMHelper();
 
@@ -103,19 +86,25 @@ int reconstructRoom() {
 		Frame* currentFrame = new Frame(colorImg,depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(),&featureProcessor);
 
 		if (!initialized) {
-			if (!firstInit){
-				//set first frame again
+			if (!initer){
+				cout << "Creating Initializer" << endl;
+				//create initializer and set first frame 
 				initialFrame = currentFrame;
+				initer = new Initializer(initialFrame, Standard, map);
+				initialFrame->setPose(Matrix4f::Identity());
 			}
 			else {
 				std::vector<DMatch> matches = featureProcessor.matchFeatures(initialFrame, currentFrame);
 				
 				if (matches.size() > 100) {
-                    initialized = initer.initialize(initialFrame, currentFrame, &map, &matches);
+					cout << "Initializing" << endl;
+					initialized = initer->initialize(currentFrame, matches);
 				}
 				else {
+					cout << "Resetting Initializer" << endl;
 					delete initialFrame;
-					firstInit = false;
+					delete initer;
+					initer = static_cast<Initializer*>(NULL);
 				}
 			}
 			continue;
@@ -182,29 +171,24 @@ int reconstructRoom() {
                 // Add newMapPoint reference to both frames
                 lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
                 currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
+
+				map->addMapPoint(newMapPoint);
             }
         }
 
         // Add frame to scene
         // TODO: Select which frames become keyframes
-        map.addKeyFrame(currentFrame);
+        map->addKeyFrame(currentFrame);
 
         lastFrame = currentFrame;
 		i++;
 	}
 	//after processing each frame call the GlobalBAOptimizer
 	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
-	optimizer.optimizeCamerasAndMapPoints(map);
+	optimizer.optimizeCamerasAndMapPoints(*map);
 
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
 
 	cv::destroyAllWindows();
 	return 0;
-}
-
-int main() {
-	int result = 0;
-	result += reconstructRoom();
-
-	return result;
 }

@@ -15,8 +15,6 @@ public:
 
 	bool initialize(Frame* currentFrame, std::vector<DMatch> matches);
 
-    bool initialize(Frame* frame1, Frame* frame2, SceneMap* map, std::vector<DMatch> *matches);
-
 private:
 
     bool initPoseWithGT(Frame* currentFrame, std::vector<DMatch> matches);

@@ -12,19 +12,24 @@ enum EstimationType{PNP};
 
 class SfMHelper{
 public:
-    SfMHelper(EstimationType m_estimation = EstimationType.PNP) : estimation(m_estimation) {}
+    SfMHelper(EstimationType m_estimation = EstimationType::PNP) : estimation(m_estimation) {}
 
     Eigen::Matrix4f estimatePose(std::vector<cv::Point3f>& objectPoints,
                                             std::vector<cv::Point2f>& imagePoints,
                                             cv::Mat& cameraMatrix);
 
-    void triangulateNewPoint(cv::Mat& projMatrix1,
-                             cv::Mat& projMatrix2,
-                             cv::Point2f& point1,
-                             cv::Point2f& point2,
-                             cv::Point3d& outPoint);
+    Eigen::Vector3f triangulatePoint(cv::Mat projMatrix1,
+                             cv::Mat projMatrix2,
+                             cv::Point2f point1,
+                             cv::Point2f point2);
 
+    Eigen::Matrix4f recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches);
 
+    Eigen::Matrix4f convertToMatrix4f(cv::Mat& R, cv::Mat& t);
+
+    std::vector<Vector3f> triangulatePoints(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches);
+
+    cv::Mat getCVProjectionMatrix(Frame* frame);
 
 private:
     EstimationType estimation;

@@ -1,10 +1,11 @@
 #include "Frame.h"
+#include <opencv2/core/eigen.hpp>
 
 Frame::Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp)
 	:m_pose(Matrix4f::Identity()),m_depth(depth),m_color(color),m_gtPose(gtPose),m_intrinsics(intrinsics),m_fp(fp)
 {
 	m_fp->detectFeatures(this);
-	m_mapPoints = std::vector<MapPoint*>(m_keypoints.size());
+	m_mapPoints = std::vector<MapPoint*>(m_keypoints.size(), nullptr);
 }
 
 void Frame::setPose(Matrix4f pose)
@@ -102,29 +103,28 @@ vector<cv::KeyPoint> Frame::getKeypoints()
 	return m_keypoints;
 }
 
+cv::KeyPoint* Frame::getKeypoint(int index){
+    if(index >= m_keypoints.size()){
+        return nullptr;
+    }
+    return &m_keypoints[index];
+}
+
 vector<cv::Point2f> Frame::getCorners()
 {
 	return m_corners;
 }
 
 cv::Mat Frame::getIntrinsicsAsCVMat(){
-    cv::Mat cvMat(3, 3, CV_32F);
-    for (int i = 0; i < m_intrinsics.rows(); ++i) {
-        for (int j = 0; j < m_intrinsics.cols(); ++j) {
-            cvMat.at<float>(i, j) = m_intrinsics(i, j);
-        }
-    }
-    return cvMat;
+    cv::Mat cvMatrix;
+    cv::eigen2cv(m_intrinsics, cvMatrix);
+    return cvMatrix;
 }
 
 cv::Mat Frame::getPoseAsCVMat(){
-    cv::Mat cvMat(3, 3, CV_32F);
-    for (int i = 0; i < m_pose.rows(); ++i) {
-        for (int j = 0; j < m_pose.cols(); ++j) {
-            cvMat.at<float>(i, j) = m_pose(i, j);
-        }
-    }
-    return cvMat;
+    cv::Mat cvMatrix;
+    cv::eigen2cv(m_pose, cvMatrix);
+    return cvMatrix;
 }
 
 

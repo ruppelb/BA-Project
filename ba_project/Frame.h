@@ -35,6 +35,7 @@ public:
     cv::Mat getIntrinsicsAsCVMat();
     cv::Mat getDescriptors();
 	vector<cv::KeyPoint> getKeypoints();
+	cv::KeyPoint* getKeypoint(int index);
 	vector<cv::Point2f> getCorners();
 
 

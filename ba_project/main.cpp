@@ -9,12 +9,15 @@
 #include "FeatureProcessor.h"
 #include "Optimizer.h"
 #include "Initializer.h"
+#include <opencv2/calib3d.hpp>
+#include "SfMHelper.h"
 
 #define DISPLAY_COLOR 0
 #define DISPLAY_DEPTH 0
 #define DISPLAY_FEATURES 0
 
 using namespace std;
+
 
 int reconstructRoom() {
 	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/");
@@ -58,6 +61,8 @@ int reconstructRoom() {
 	// the current map where all processed Keyframes and MapPoints should be stored
 	SceneMap map;
 	Initializer initer = Initializer(initialFrame,GTDepth,&map);
+
+	SfMHelper *sfMHelper = new SfMHelper();
 
 	int i = 0;
 	while (sensor.processNextFrame() && i < 10) {
@@ -115,36 +120,76 @@ int reconstructRoom() {
 			}
 			continue;
 		}
-		
-		//vector<DMatch> matches = featureProcessor.matchFeatures(initialFrame, currentFrame);
 
-				// TODO tracking loop; const speed assumption, ...
-		currentFrame->getPose();
+        // Detect features
+        featureProcessor.detectFeatures(currentFrame);
 
-		// TEMP add dummy values for optimizer testing; TODO need better values for optimizer test
-		/*
-		Matrix4f testpose = Matrix4f::Identity();
-		testpose.block<3, 1>(0, 3) = Vector3f((float)i, i + 5.f, i - 3.f);
-		AngleAxisf a = AngleAxisf(0.25f, Vector3f(1.f, 0.f, 0.f));
-		testpose.block<3, 3>(0, 0) = a.toRotationMatrix();*/
-		Vector3f test = (currentFrame->getGTPose() * Vector3f(0.f, 0.f, 5.f).homogeneous()).hnormalized();
+        // Match features
+        std::vector<cv::DMatch> matches = featureProcessor.matchFeatures(lastFrame, currentFrame);
 
-		MapPoint* testMapPoint = new MapPoint(test, currentFrame,0);
+        // Iterate through all matches to find existing 3D points and add references to new frame
+        for(auto& match : matches){
+            MapPoint *mapPoint = lastFrame->getMapPoint(match.queryIdx);
+            if(mapPoint){
+                // Keypoint was already matched in previous frame, so 3D position exists
+                // Add frame as reference to mapPoint
+                mapPoint->addObservation(currentFrame, match.trainIdx);
+                // Add mapPoint as reference to frame
+                currentFrame->addAssociatedMapPoint(match.trainIdx, mapPoint);
+            }
+        }
 
-		currentFrame->setPose(currentFrame->getGTPose());
-		//currentFrame->setMapPoints(std::vector<MapPoint*> {testMapPoint});
-		currentFrame->addAssociatedMapPoint(0, testMapPoint);
-		//std::vector<KeyPoint> kpts {KeyPoint(i, i, 1.f)};
-		//currentFrame->setKeypoints(kpts);
+        // Estimate pose of currentFrame
+        cv::Mat cameraMatrix = currentFrame->getPoseAsCVMat();
+        std::vector<cv::Point3f> objectPoints;
+        std::vector<cv::Point2f> imagePoints;
 
-		// add currentFrame and corresponding 3DFeature-MapPoint to the SceneMap
-		//currentFrame.setKeypoints(std::vector<KeyPoint> {KeyPoint()});
-		map.addKeyFrame(currentFrame);
-		map.addMapPoint(testMapPoint);
-		//std::cout << (map.getKeyFrames()[0])->getPose().getTranslation() << std::endl;
-		//std::cout << (map.getKeyFrames()[0])->getMapPoints()[0]->m_worldPosition << std::endl;
-		//std::cout << ((map.getKeyFrames()[0])->getKeypoints()[0].pt) << std::endl;
+        for(auto& mapPoint : currentFrame->getMapPoints()){
+            if(mapPoint){
+                Eigen::Vector3f objectPointEigen = mapPoint->getPosition();
+                cv::Point3f objectPointCV(objectPointEigen.x(), objectPointEigen.y(), objectPointEigen.z());
+                objectPoints.push_back(objectPointCV);
 
+                Eigen::Vector2f imagePointEigen = mapPoint->getCorresponding2DKeyPointPositon(currentFrame);
+                cv::Point2f imagePointCV(imagePointEigen.x(), imagePointEigen.y());
+                imagePoints.push_back(imagePointCV);
+            }
+        }
+
+        Eigen::Matrix4f pose = sfMHelper->estimatePose(objectPoints,
+                                imagePoints,
+                                cameraMatrix);
+
+        currentFrame->setPose(pose);
+
+        // After we set the pose for the new camera, we can triangulate points that were not recorded yet
+        for(auto& match : matches){
+            MapPoint *mapPoint = lastFrame->getMapPoint(match.queryIdx);
+            if(!mapPoint){
+                // Match does not exist, so we need to create a new MapPoint and add it to both frames
+                // Triangulate new 3D point
+                Eigen::Vector3f newPoint = sfMHelper->triangulatePoint(sfMHelper->getCVProjectionMatrix(lastFrame),
+                                                                       sfMHelper->getCVProjectionMatrix(currentFrame),
+                                                                          lastFrame->getKeypoint(match.queryIdx)->pt,
+                                                                          currentFrame->getKeypoint(match.trainIdx)->pt);
+
+                // Create new MapPoint
+                MapPoint *newMapPoint = new MapPoint(newPoint, lastFrame, match.queryIdx);
+
+                // Add other frame as observation
+                newMapPoint->addObservation(currentFrame, match.trainIdx);
+
+                // Add newMapPoint reference to both frames
+                lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
+                currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
+            }
+        }
+
+        // Add frame to scene
+        // TODO: Select which frames become keyframes
+        map.addKeyFrame(currentFrame);
+
+        lastFrame = currentFrame;
 		i++;
 	}
 	//after processing each frame call the GlobalBAOptimizer

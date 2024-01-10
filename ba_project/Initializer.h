@@ -2,12 +2,15 @@
 
 #include "Optimizer.h"
 #include <Eigen/Dense>
+#include "SfMHelper.h"
 
 
 enum InitType{Standard, GTPose, GTDepth};
 
 class Initializer {
 public:
+    Initializer(SfMHelper* sfMHelper) : m_sfMHelper(sfMHelper) {};
+
 	Initializer(Frame* refFrame, InitType type, SceneMap* sceneMap);
 
 	bool initialize(Frame* currentFrame, std::vector<DMatch> matches);
@@ -15,13 +18,6 @@ public:
     bool initialize(Frame* frame1, Frame* frame2, SceneMap* map, std::vector<DMatch> *matches);
 
 private:
-    Eigen::Matrix4f computeInitialPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches);
-
-    Eigen::Matrix4f convertToMatrix4f(cv::Mat& R, cv::Mat& t);
-
-    std::vector<Vector3f> triangulatePoints(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches);
-
-    cv::Mat getCVProjectionMatrix(Frame* frame);
 
     bool initPoseWithGT(Frame* currentFrame, std::vector<DMatch> matches);
 
@@ -34,4 +30,5 @@ private:
 	InitType m_type;
 	Frame* m_refFrame;
 	SceneMap* m_sceneMap;
+	SfMHelper *m_sfMHelper;
 };

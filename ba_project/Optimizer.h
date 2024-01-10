@@ -27,14 +27,16 @@ struct ReprojectionError {
 
     residuals[0] = res[0];
     residuals[1] = res[1];
+    //apply loss based on characteristics of the rotation matrix: 1. det(rot)=1 2. rot.transpose() =rot.inverse()
     residuals[2] = ceres::abs(1.0 - rot.determinant());
+    residuals[3] = (rot.transpose() - rot.inverse()).lpNorm<1>();
     return true;
   }
 
    // Factory to hide the construction of the CostFunction object from
    // the client code.
    static ceres::CostFunction* Create(const Vector2f observedPos, const Matrix3f cameraIntrinsics) {
-       return (new ceres::AutoDiffCostFunction<ReprojectionError, 3, 12, 3>(
+       return (new ceres::AutoDiffCostFunction<ReprojectionError, 4, 12, 3>(
            new ReprojectionError(observedPos, cameraIntrinsics)));
    }
 
@@ -57,15 +59,17 @@ struct PoseOnlyReprojectionError {
 
         const Eigen::Matrix<T, 2, 1> predicted_pixel = (cameraIntrinsics.cast<T>() * p).hnormalized();
         const Eigen::Matrix<T, 2, 1> res = predicted_pixel - observed_pos.cast<T>();
-        
+
         residuals[0] = res[0];
         residuals[1] = res[1];
+        //apply loss based on characteristics of the rotation matrix: 1. det(rot)=1 2. rot.transpose() =rot.inverse()
         residuals[2] = ceres::abs(1.0 - rot.determinant());
+        residuals[3] = (rot.transpose() - rot.inverse()).lpNorm<1>();
         return true;
     }
 
     static ceres::CostFunction* Create(const Vector2f observedPos, const Matrix3f cameraIntrinsics,const Vector4f woldPosh) {
-        return (new ceres::AutoDiffCostFunction<PoseOnlyReprojectionError, 3, 12>(
+        return (new ceres::AutoDiffCostFunction<PoseOnlyReprojectionError, 4, 12>(
             new PoseOnlyReprojectionError(observedPos, cameraIntrinsics, woldPosh)));
     }
 
@@ -206,7 +210,7 @@ private:
             auto frame = frames[i];
             auto visibleMapPoints = frame->getMapPoints();
             
-            optimizedExtr[i] = frame->getGTPose().inverse().cast<double>().block(0, 0, 3, 4);
+            optimizedExtr[i] = frame->getPose().inverse().cast<double>().block(0, 0, 3, 4);
 
             for (int j = 0; j < visibleMapPoints.size(); ++j) {
                 auto mapPoint = visibleMapPoints.at(j);
@@ -309,7 +313,7 @@ private:
             auto frame = frames[i];
             auto visibleMapPoints = frame->getMapPoints();
 
-            optimizedExtr = frame->getGTPose().inverse().cast<double>().block(0, 0, 3, 4);
+            optimizedExtr = frame->getPose().inverse().cast<double>().block(0, 0, 3, 4);
 
             for (int j = 0; j < visibleMapPoints.size(); ++j) {
                 auto mapPoint = visibleMapPoints.at(j);

@@ -144,7 +144,7 @@ public:
         ceres::Solver::Options options;
         configureSolver(options);
 
-        cout << optimizedExtr[0] << endl;
+        cout << "Global BA with " << optimizedExtr.size() << " poses and " << optimizedPoints.size() << " map points." << endl;
 
         for (int i = 0; i < m_nIterations; ++i) {
             std::cout << "BA iteration " << i << " of " << m_nIterations << std::endl;
@@ -153,7 +153,6 @@ public:
             ceres::Solver::Summary summary;
             ceres::Solve(options, &problem, &summary);
             std::cout << summary.BriefReport() << std::endl;
-            cout << optimizedExtr[0] << endl;
             //std::cout << summary.FullReport() << std::endl;
 
             // Update the current/optimizedSceneMap with all cameras and MapPoints from the incrementMap
@@ -264,6 +263,7 @@ public:
         ceres::Solver::Options options;
         configureSolver(options);
 
+        cout << "Motion only BA with " << optimizedPoints.size() << " map points." << endl;
 
         for (int i = 0; i < m_nIterations; ++i) {
 

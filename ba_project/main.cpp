@@ -90,7 +90,7 @@ int main() {
 				cout << "Creating Initializer" << endl;
 				//create initializer and set first frame 
 				initialFrame = currentFrame;
-				initer = new Initializer(initialFrame, Standard, map);
+				initer = new Initializer(initialFrame, Standard, map, sfMHelper);
 				initialFrame->setPose(Matrix4f::Identity());
 			}
 			else {
@@ -107,11 +107,9 @@ int main() {
 					initer = static_cast<Initializer*>(NULL);
 				}
 			}
+			lastFrame = currentFrame;
 			continue;
 		}
-
-        // Detect features
-        featureProcessor.detectFeatures(currentFrame);
 
         // Match features
         std::vector<cv::DMatch> matches = featureProcessor.matchFeatures(lastFrame, currentFrame);
@@ -128,8 +126,11 @@ int main() {
             }
         }
 
+		//TODO: set initial pose based on constant speed assumption
+		
         // Estimate pose of currentFrame
-        cv::Mat cameraMatrix = currentFrame->getPoseAsCVMat();
+		cv::Mat intrinsics;
+		cv::eigen2cv(currentFrame->getIntrinsics(), intrinsics);
         std::vector<cv::Point3f> objectPoints;
         std::vector<cv::Point2f> imagePoints;
 
@@ -145,11 +146,7 @@ int main() {
             }
         }
 
-        Eigen::Matrix4f pose = sfMHelper->estimatePose(objectPoints,
-                                imagePoints,
-                                cameraMatrix);
-
-        currentFrame->setPose(pose);
+        currentFrame->setPose(sfMHelper->estimatePose(objectPoints,imagePoints,intrinsics));
 
         // After we set the pose for the new camera, we can triangulate points that were not recorded yet
         for(auto& match : matches){
@@ -186,6 +183,8 @@ int main() {
 	//after processing each frame call the GlobalBAOptimizer
 	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
 	optimizer.optimizeCamerasAndMapPoints(*map);
+
+	cout << map->getKeyFrames()[0]->getPose() << endl;
 
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
 

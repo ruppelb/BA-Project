@@ -63,6 +63,7 @@ vector<DMatch> FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2)
 			waitKey();
 		}
 		//TODO return number of matches and/or the matches itself; what is needed for further processing?
+		cout << "#Matches: " << good_matches.size() << endl;
 		return good_matches;
 	}
 }

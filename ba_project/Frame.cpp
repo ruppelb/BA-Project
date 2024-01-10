@@ -115,17 +115,4 @@ vector<cv::Point2f> Frame::getCorners()
 	return m_corners;
 }
 
-cv::Mat Frame::getIntrinsicsAsCVMat(){
-    cv::Mat cvMatrix;
-    cv::eigen2cv(m_intrinsics, cvMatrix);
-    return cvMatrix;
-}
-
-cv::Mat Frame::getPoseAsCVMat(){
-    cv::Mat cvMatrix;
-    cv::eigen2cv(m_pose, cvMatrix);
-    return cvMatrix;
-}
-
-
 

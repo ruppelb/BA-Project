@@ -3,15 +3,16 @@
 #include "Optimizer.h"
 #include <Eigen/Dense>
 #include "SfMHelper.h"
+#include <opencv2/core/eigen.hpp>
+#include <opencv2/opencv.hpp>
+#include <iostream>
 
 
 enum InitType{Standard, GTPose, GTDepth};
 
 class Initializer {
 public:
-    Initializer(SfMHelper* sfMHelper) : m_sfMHelper(sfMHelper) {};
-
-	Initializer(Frame* refFrame, InitType type, SceneMap* sceneMap);
+	Initializer(Frame* refFrame, InitType type, SceneMap* sceneMap, SfMHelper* sfmHelper);
 
 	bool initialize(Frame* currentFrame, std::vector<DMatch> matches);
 

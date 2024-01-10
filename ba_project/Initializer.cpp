@@ -1,10 +1,7 @@
 #include "Initializer.h"
-#include <opencv2/opencv.hpp>
-#include <iostream>
-#include <opencv2/core/eigen.hpp>
 
-Initializer::Initializer(Frame* refFrame, InitType type, SceneMap* sceneMap)
-	:m_refFrame(refFrame),m_type(type),m_sceneMap(sceneMap)
+Initializer::Initializer(Frame* refFrame, InitType type, SceneMap* sceneMap, SfMHelper* sfmHelper)
+	:m_refFrame(refFrame),m_type(type),m_sceneMap(sceneMap), m_sfMHelper(sfmHelper)
 {}
 
 bool Initializer::initialize(Frame* currentFrame, std::vector<DMatch> matches)
@@ -174,9 +171,12 @@ void Initializer::initMap(Frame* currentFrame, std::vector<DMatch> matches)
 		m_refFrame->addAssociatedMapPoint(frame1Index, mapPoint);
 		currentFrame->addAssociatedMapPoint(frame2Index, mapPoint);
 
-		std::cout << "MapPoint Position: " << point.x() << ", " << point.y() << ", " << point.z() << ", index in frame1: " << frame1Index << ", index in frame2: " << frame2Index << std::endl;
+		//std::cout << "MapPoint Position: " << point.x() << ", " << point.y() << ", " << point.z() << ", index in frame1: " << frame1Index << ", index in frame2: " << frame2Index << std::endl;
 	}
 
-	//TODO: Global BA
+	//Global BA
+	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
+	optimizer.optimizeCamerasAndMapPoints(*m_sceneMap);
 
+	cout << "Optimized Pose: \n" << currentFrame->getPose() << endl;
 }

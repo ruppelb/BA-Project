@@ -5,12 +5,15 @@
 Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(std::vector<cv::Point3f>& objectPoints,
                                      std::vector<cv::Point2f>& imagePoints,
                                      cv::Mat& cameraMatrix) {
-    Eigen::Matrix4f eigenMatrix;
+    Eigen::Matrix4f eigenMatrix = Matrix4f::Identity();
 
     if (objectPoints.empty() || imagePoints.empty()) {
         return eigenMatrix;
     }
 
+    std::cout << "Image Points: " << imagePoints.size() << "; Object Points: " << objectPoints.size() << " objectPoints." << std::endl;
+
+    //TODO: initialize rvec and tvec based on inital pose of the frame that is aqcuired by constant speed assumption
     // SolvePnP
     cv::Mat distCoeffs;
     cv::Mat rvec, tvec;
@@ -21,15 +24,8 @@ Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(std::vector<cv::Point3f>& object
         cv::Mat rotationMatrix;
         cv::Rodrigues(rvec, rotationMatrix);
 
-        cv::Mat transformationMatrix = cv::Mat::eye(4, 4, rotationMatrix.type());
-
-        rotationMatrix.copyTo(transformationMatrix(cv::Rect(0, 0, 3, 3)));
-
-        tvec.copyTo(transformationMatrix(cv::Rect(3, 0, 1, 3)));
-
-        cv::cv2eigen(transformationMatrix, eigenMatrix);
-
-        return eigenMatrix;
+        eigenMatrix = convertToMatrix4f(rotationMatrix, tvec);
+        return eigenMatrix.inverse();
     }
     return eigenMatrix;
 }
@@ -83,12 +79,14 @@ Eigen::Matrix4f SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector
         points2.push_back(keypoints2[match.trainIdx].pt);
     }
 
+    cv::Mat intrinsicMatrix;
+    cv::eigen2cv(frame1->getIntrinsics(), intrinsicMatrix);
     // Calculate the Essential Matrix
-    cv::Mat essentialMat = cv::findEssentialMat(points1, points2, frame1->getIntrinsicsAsCVMat(), RANSAC);
+    cv::Mat essentialMat = cv::findEssentialMat(points1, points2, intrinsicMatrix, RANSAC);
 
     // Decompose Essential Matrix to get rotation and translation
     cv::Mat R, t;
-    cv::recoverPose(essentialMat, points1, points2, frame1->getIntrinsicsAsCVMat(), R, t);
+    cv::recoverPose(essentialMat, points1, points2, intrinsicMatrix, R, t);
 
     // Convert R, t to a 4x4 transformation matrix (Matrix4f)
     Eigen::Matrix4f pose = convertToMatrix4f(R, t);
@@ -98,21 +96,16 @@ Eigen::Matrix4f SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector
 
 Eigen::Matrix4f SfMHelper::convertToMatrix4f(cv::Mat& R, cv::Mat& t) {
     // Create an identity matrix
-    Eigen::Matrix4f pose = Eigen::Matrix4f::Identity();
+    Eigen::Matrix4f combined = Eigen::Matrix4f::Identity();
 
-    // Copy rotation (RR from OpenCV Mat to Eigen Matrix
-    for (int i = 0; i < 3; ++i) {
-        for (int j = 0; j < 3; ++j) {
-            pose(i, j) = R.at<double>(i, j);
-        }
-    }
+    Eigen::Matrix3f rot;
+    Eigen::Vector3f trans;
+    cv2eigen(R, rot);
+    cv2eigen(t, trans);
+    combined.block(0, 0, 3, 3) = rot;
+    combined.block(0, 3, 3, 1) = trans;
 
-    // Copy translation t from OpenCV Mat to Eigen Matrix
-    for (int i = 0; i < 3; ++i) {
-        pose(i, 3) = t.at<double>(i);
-    }
-
-    return pose;
+    return combined;
 }
 
 std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches) {
@@ -151,27 +144,12 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2,
 cv::Mat SfMHelper::getCVProjectionMatrix(Frame* frame){
 
     // OpenCv projection matrix for point triangulation needs to be 3x4
-    Eigen::Matrix4f pose = frame->getPose().inverse();
-    cv::Mat intrinsicMatrix = frame->getIntrinsicsAsCVMat();
+    Eigen::Matrix4f extr = frame->getPose().inverse();
+    Matrix<float, 3, 4> proj = extr.block(0, 0, 3, 4);
+    proj = frame->getIntrinsics() * proj;
 
-    cv::Mat R(3, 3, CV_32F);
-    for (int i = 0; i < 3; ++i) {
-        for (int j = 0; j < 3; ++j) {
-            R.at<float>(i, j) = pose(i, j);
-        }
-    }
+    cv::Mat res;
+    cv::eigen2cv(proj, res);
 
-    // Extract translation
-    cv::Mat t(3, 1, CV_32F);
-    for (int i = 0; i < 3; ++i) {
-        t.at<float>(i) = pose(i, 3);
-    }
-
-    // Combine intrinsic matrix, rotation, and translation
-    cv::Mat projMatrix(3, 4, CV_32F);
-    cv::Mat RT(3, 4, CV_32F);
-    cv::hconcat(R, t, RT);
-    projMatrix = intrinsicMatrix * RT;
-
-    return projMatrix;
+    return res;
 }

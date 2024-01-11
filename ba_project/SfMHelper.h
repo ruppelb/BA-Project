@@ -23,7 +23,7 @@ public:
                              cv::Point2f point1,
                              cv::Point2f point2);
 
-    Eigen::Matrix4f recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches);
+    bool recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches, Matrix4f& pose);
 
     Eigen::Matrix4f convertToMatrix4f(cv::Mat& R, cv::Mat& t);
 

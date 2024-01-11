@@ -214,8 +214,8 @@ private:
             for (int j = 0; j < visibleMapPoints.size(); ++j) {
                 auto mapPoint = visibleMapPoints.at(j);
 
-                //only process mappoints that were properly associated with keypoints
-                if (mapPoint != nullptr) {
+                //only process mappoints that were properly associated with keypoints and skip outliers
+                if (mapPoint != nullptr && !frame->isOutlier(j)) {
 
                     Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPositon(frame);
 
@@ -318,8 +318,8 @@ private:
             for (int j = 0; j < visibleMapPoints.size(); ++j) {
                 auto mapPoint = visibleMapPoints.at(j);
 
-                //only process mappoints that were properly associated with keypoints
-                if (mapPoint != nullptr) {
+                //only process mappoints that were properly associated with keypoints and skip outliers
+                if (mapPoint != nullptr && !frame->isOutlier(j)) {
 
                     Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPositon(frame);
 

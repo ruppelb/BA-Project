@@ -138,14 +138,19 @@ bool Initializer::initWithGTDepth(Frame* currentFrame, std::vector<DMatch> match
 
 bool Initializer::initPose(Frame* currentFrame, std::vector<DMatch> matches) {
 	// Compute the relative pose between frame1 and frame2
-	Matrix4f relativePose = m_sfMHelper->recoverPose(m_refFrame, currentFrame, &matches);
+	Matrix4f relativePose;
 
-	cout << relativePose << endl;
+	if (m_sfMHelper->recoverPose(m_refFrame, currentFrame, &matches, relativePose)) {
+		cout << relativePose << endl;
 
-	// Set pose of second frame
-	currentFrame->setPose(relativePose);
+		// Set pose of second frame
+		currentFrame->setPose(relativePose);
 
-    return true;
+		return true;
+	}
+	else {
+		return false;
+	}
 }
 
 void Initializer::initMap(Frame* currentFrame, std::vector<DMatch> matches)
@@ -164,12 +169,15 @@ void Initializer::initMap(Frame* currentFrame, std::vector<DMatch> matches)
 		int frame1Index = match.queryIdx;
 		int frame2Index = match.trainIdx;
 
-		MapPoint* mapPoint = new MapPoint(point, m_refFrame, frame1Index);
-		m_sceneMap->addMapPoint(mapPoint);
-		mapPoint->addObservation(currentFrame, frame2Index);
+		//check for outliers
+		if (!m_refFrame->isOutlier(frame1Index) && !currentFrame->isOutlier(frame2Index)) {
+			MapPoint* mapPoint = new MapPoint(point, m_refFrame, frame1Index);
+			m_sceneMap->addMapPoint(mapPoint);
+			mapPoint->addObservation(currentFrame, frame2Index);
 
-		m_refFrame->addAssociatedMapPoint(frame1Index, mapPoint);
-		currentFrame->addAssociatedMapPoint(frame2Index, mapPoint);
+			m_refFrame->addAssociatedMapPoint(frame1Index, mapPoint);
+			currentFrame->addAssociatedMapPoint(frame2Index, mapPoint);
+		}
 
 		//std::cout << "MapPoint Position: " << point.x() << ", " << point.y() << ", " << point.z() << ", index in frame1: " << frame1Index << ", index in frame2: " << frame2Index << std::endl;
 	}
@@ -179,4 +187,9 @@ void Initializer::initMap(Frame* currentFrame, std::vector<DMatch> matches)
 	optimizer.optimizeCamerasAndMapPoints(*m_sceneMap);
 
 	cout << "Optimized Pose: \n" << currentFrame->getPose() << endl;
+
+	Matrix4f relPose = m_refFrame->getPose().inverse() * currentFrame->getPose();
+	Matrix4f relGTPose = m_refFrame->getGTPose().inverse() * currentFrame->getGTPose();
+	cout << "Relative Pose \n" << relPose << endl;
+	cout << "Relative GT Pose \n" << relGTPose << endl;
 }

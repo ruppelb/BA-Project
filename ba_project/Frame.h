@@ -23,6 +23,7 @@ public:
 	void setCorners(vector<cv::Point2f> corners);
 	void setMapPoints(std::vector<MapPoint*> mappoints);
 	void addAssociatedMapPoint(int index, MapPoint* mapPoint);
+	void setOutlier(int index, bool outlier);
 	Matrix4f getPose();
 	Matrix4f getGTPose();
 	bool hasValidPose();
@@ -35,6 +36,7 @@ public:
 	vector<cv::KeyPoint> getKeypoints();
 	cv::KeyPoint* getKeypoint(int index);
 	vector<cv::Point2f> getCorners();
+	bool isOutlier(int index);
 
 
 private:
@@ -48,6 +50,7 @@ private:
 	// indexes from keypoint and mapPoints should be connected
 	vector<cv::KeyPoint> m_keypoints;
 	vector<MapPoint*> m_mapPoints;
+	std::vector<bool> m_outlier;
 
 	Matrix4f m_pose;
 	bool m_validPose = false;

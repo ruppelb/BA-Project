@@ -67,31 +67,48 @@ Eigen::Matrix4f SfMHelper::estimatePose(std::vector<cv::Point3f>& objectPoints,
 }
 
 
-Eigen::Matrix4f SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches) {
+bool SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches, Matrix4f& pose) {
     // Extract matched keypoints from both frames
     std::vector<KeyPoint> keypoints1 = frame1->getKeypoints();
     std::vector<KeyPoint> keypoints2 = frame2->getKeypoints();
 
     // Convert keypoints to Point2f for findEssentialMat
     std::vector<Point2f> points1, points2;
-    for (auto& match : *matches) {
+    for (int i = 0; i < matches->size(); i++) {
+        DMatch match = (*matches)[i];
         points1.push_back(keypoints1[match.queryIdx].pt);
         points2.push_back(keypoints2[match.trainIdx].pt);
     }
 
-    cv::Mat intrinsicMatrix;
+    //mask indicates inliers/outliers for recovered pose
+    cv::Mat intrinsicMatrix, mask;;
     cv::eigen2cv(frame1->getIntrinsics(), intrinsicMatrix);
     // Calculate the Essential Matrix
-    cv::Mat essentialMat = cv::findEssentialMat(points1, points2, intrinsicMatrix, RANSAC);
+    cv::Mat essentialMat = cv::findEssentialMat(points1, points2, intrinsicMatrix, RANSAC, 0.999,1.0,mask);
 
     // Decompose Essential Matrix to get rotation and translation
     cv::Mat R, t;
-    cv::recoverPose(essentialMat, points1, points2, intrinsicMatrix, R, t);
+    int inliers = cv::recoverPose(essentialMat, points1, points2, intrinsicMatrix, R, t, mask);
+
+    cout << "#Inliers " << inliers << endl;
+    if (inliers <= 0) {
+        return false;
+    }
 
     // Convert R, t to a 4x4 transformation matrix (Matrix4f)
-    Eigen::Matrix4f pose = convertToMatrix4f(R, t);
+    pose = convertToMatrix4f(R, t);
 
-    return pose;
+    //mark outlier points
+    for (int i = 0; i < matches->size(); i++) {
+        DMatch match = (*matches)[i];
+        bool inlier = mask.at<bool>(i, 0);
+        if (!inlier) {
+            frame1->setOutlier(match.queryIdx,true);
+            frame2->setOutlier(match.trainIdx, true);
+        }
+    }
+
+    return true;
 }
 
 Eigen::Matrix4f SfMHelper::convertToMatrix4f(cv::Mat& R, cv::Mat& t) {
@@ -120,7 +137,8 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2,
 
     // Convert matched keypoints to homogeneous coordinates
     std::vector<Point2f> points1, points2;
-    for (auto& match : *matches) {
+    for (int i = 0; i < matches->size(); i++) {
+        DMatch match = (*matches)[i];
         points1.push_back(keypoints1[match.queryIdx].pt);
         points2.push_back(keypoints2[match.trainIdx].pt);
     }

@@ -6,6 +6,7 @@ Frame::Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics,
 {
 	m_fp->detectFeatures(this);
 	m_mapPoints = std::vector<MapPoint*>(m_keypoints.size(), nullptr);
+	m_outlier = std::vector<bool>(m_keypoints.size(), false);
 }
 
 void Frame::setPose(Matrix4f pose)
@@ -48,6 +49,11 @@ void Frame::setMapPoints(vector<MapPoint*> mappoints)
 void Frame::addAssociatedMapPoint(int index, MapPoint* mapPoint)
 {
 	m_mapPoints[index] = mapPoint;
+}
+
+void Frame::setOutlier(int index, bool outlier)
+{
+	m_outlier[index] = outlier;
 }
 
 Matrix4f Frame::getPose()
@@ -113,6 +119,11 @@ cv::KeyPoint* Frame::getKeypoint(int index){
 vector<cv::Point2f> Frame::getCorners()
 {
 	return m_corners;
+}
+
+bool Frame::isOutlier(int index)
+{
+	return m_outlier[index];
 }
 
 

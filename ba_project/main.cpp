@@ -154,22 +154,26 @@ int main() {
             if(!mapPoint){
                 // Match does not exist, so we need to create a new MapPoint and add it to both frames
                 // Triangulate new 3D point
-                Eigen::Vector3f newPoint = sfMHelper->triangulatePoint(sfMHelper->getCVProjectionMatrix(lastFrame),
-                                                                       sfMHelper->getCVProjectionMatrix(currentFrame),
-                                                                          lastFrame->getKeypoint(match.queryIdx)->pt,
-                                                                          currentFrame->getKeypoint(match.trainIdx)->pt);
+				if (!lastFrame->isOutlier(match.queryIdx) && !currentFrame->isOutlier(match.trainIdx)) {
+					//triangulate only if both points are no outliers
 
-                // Create new MapPoint
-                MapPoint *newMapPoint = new MapPoint(newPoint, lastFrame, match.queryIdx);
+					Eigen::Vector3f newPoint = sfMHelper->triangulatePoint(sfMHelper->getCVProjectionMatrix(lastFrame),
+						sfMHelper->getCVProjectionMatrix(currentFrame),
+						lastFrame->getKeypoint(match.queryIdx)->pt,
+						currentFrame->getKeypoint(match.trainIdx)->pt);
 
-                // Add other frame as observation
-                newMapPoint->addObservation(currentFrame, match.trainIdx);
+					// Create new MapPoint
+					MapPoint* newMapPoint = new MapPoint(newPoint, lastFrame, match.queryIdx);
 
-                // Add newMapPoint reference to both frames
-                lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
-                currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
+					// Add other frame as observation
+					newMapPoint->addObservation(currentFrame, match.trainIdx);
 
-				map->addMapPoint(newMapPoint);
+					// Add newMapPoint reference to both frames
+					lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
+					currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
+
+					map->addMapPoint(newMapPoint);
+				}
             }
         }
 

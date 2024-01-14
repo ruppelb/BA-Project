@@ -15,7 +15,7 @@ public:
 
 	MapPoint(Vector3f worldPosition, Frame* observingFrame, size_t indexInFrame);
 
-	Vector2f getCorresponding2DKeyPointPositon(Frame* frame);
+	Vector2f getCorresponding2DKeyPointPosition(Frame* frame);
 
 	Vector3f getPosition();
 	void setPosition(Vector3f position);

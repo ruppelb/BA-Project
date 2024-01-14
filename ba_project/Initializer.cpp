@@ -141,11 +141,20 @@ bool Initializer::initPose(Frame* currentFrame, std::vector<DMatch> matches) {
 	Matrix4f relativePose;
 
 	if (m_sfMHelper->recoverPose(m_refFrame, currentFrame, &matches, relativePose)) {
-		cout << relativePose << endl;
 
+		cout << "Initial Pose: \n" << relativePose << endl;
 		// Set pose of second frame
 		currentFrame->setPose(relativePose);
 
+		//relative pose of currentframe in refframe coordinate system
+		Matrix4f relPose = m_refFrame->getPose().inverse() * currentFrame->getPose();
+		Matrix4f relGTPose = m_refFrame->getGTPose().inverse() * currentFrame->getGTPose();
+		//cout << "Relative Pose \n" << relPose << endl;
+		cout << "Relative GT Pose \n" << relGTPose << endl;
+
+		float dev = (relGTPose - relPose).block(0, 0, 3, 3).lpNorm<1>();
+		cout << "Rotation Deviation: " << dev << endl;
+		
 		return true;
 	}
 	else {
@@ -157,14 +166,14 @@ void Initializer::initMap(Frame* currentFrame, std::vector<DMatch> matches)
 {
 	// Triangulate initial 3D points
 	std::vector<Vector3f> initialPoints = m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &matches);
-
+	
 	// Add initial frames and points to the map
 	m_sceneMap->addKeyFrame(m_refFrame);
 	m_sceneMap->addKeyFrame(currentFrame);
 
 	for (size_t i = 0; i < initialPoints.size(); ++i) {
-		Vector3f& point = initialPoints[i];
-		DMatch& match = (matches)[i];
+		Vector3f point = initialPoints[i];
+		DMatch match = (matches)[i];
 
 		int frame1Index = match.queryIdx;
 		int frame2Index = match.trainIdx;
@@ -187,9 +196,4 @@ void Initializer::initMap(Frame* currentFrame, std::vector<DMatch> matches)
 	optimizer.optimizeCamerasAndMapPoints(*m_sceneMap);
 
 	cout << "Optimized Pose: \n" << currentFrame->getPose() << endl;
-
-	Matrix4f relPose = m_refFrame->getPose().inverse() * currentFrame->getPose();
-	Matrix4f relGTPose = m_refFrame->getGTPose().inverse() * currentFrame->getGTPose();
-	cout << "Relative Pose \n" << relPose << endl;
-	cout << "Relative GT Pose \n" << relGTPose << endl;
 }

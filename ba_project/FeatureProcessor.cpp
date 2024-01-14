@@ -52,10 +52,27 @@ vector<DMatch> FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2)
 			}
 		}
 
+		//cross-check matches (FLANN matcher will return multiple matches per train point, we manually have to filter for this if we want unique matches)
+		std::sort(good_matches.begin(), good_matches.end(),[](const cv::DMatch& m1, const cv::DMatch& m2) {
+				return m1.trainIdx < m2.trainIdx;
+			});
+		
+		vector<cv::DMatch> unique_matches;
+		for (int i = 0; i < good_matches.size(); i++)
+		{
+			if (i == 0) {
+				unique_matches.push_back(good_matches[0]);
+			}
+			else if (good_matches[i].trainIdx != good_matches[i - 1].trainIdx)
+			{
+				unique_matches.push_back(good_matches[i]);
+			}
+		}
+
 		//-- Draw matches
 		if (m_drawMatches) {
 			Mat img_matches;
-			drawMatches(frame1->getColor(), frame1->getKeypoints(), frame2->getColor(), frame2->getKeypoints(), good_matches, img_matches, Scalar::all(-1),
+			drawMatches(frame1->getColor(), frame1->getKeypoints(), frame2->getColor(), frame2->getKeypoints(), unique_matches, img_matches, Scalar::all(-1),
 				Scalar::all(-1), std::vector<char>(), DrawMatchesFlags::NOT_DRAW_SINGLE_POINTS);
 
 			//-- Show detected matches
@@ -63,8 +80,8 @@ vector<DMatch> FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2)
 			waitKey();
 		}
 		//TODO return number of matches and/or the matches itself; what is needed for further processing?
-		cout << "#Matches: " << good_matches.size() << endl;
-		return good_matches;
+		cout << "#Matches: " << unique_matches.size() << endl;
+		return unique_matches;
 	}
 }
 

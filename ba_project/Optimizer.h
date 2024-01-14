@@ -217,7 +217,7 @@ private:
                 //only process mappoints that were properly associated with keypoints and skip outliers
                 if (mapPoint != nullptr && !frame->isOutlier(j)) {
 
-                    Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPositon(frame);
+                    Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
 
                     ceres::CostFunction* cost_function =
                         ReprojectionError::Create(keypointPos, frame->getIntrinsics());
@@ -321,7 +321,7 @@ private:
                 //only process mappoints that were properly associated with keypoints and skip outliers
                 if (mapPoint != nullptr && !frame->isOutlier(j)) {
 
-                    Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPositon(frame);
+                    Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
 
                     ceres::CostFunction* cost_function = PoseOnlyReprojectionError::Create(keypointPos, frame->getIntrinsics(), mapPoint->getPosition().homogeneous());
 

@@ -25,7 +25,7 @@ public:
 
     bool recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches, Matrix4f& pose);
 
-    Eigen::Matrix4f convertToMatrix4f(cv::Mat& R, cv::Mat& t);
+    Eigen::Matrix4f convertToMatrix4f(cv::Mat R, cv::Mat t);
 
     std::vector<Vector3f> triangulatePoints(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches);
 
@@ -37,4 +37,6 @@ private:
     Eigen::Matrix4f estimatePoseUsingPnP(std::vector<cv::Point3f>& objectPoints,
                                               std::vector<cv::Point2f>& imagePoints,
                                               cv::Mat& cameraMatrix);
+
+    void setUpDebugCam(std::vector<Point2f>& points1, std::vector<Point2f>& points2, cv::Mat& intr);
 };

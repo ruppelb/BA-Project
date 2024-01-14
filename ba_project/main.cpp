@@ -14,7 +14,7 @@
 
 #define DISPLAY_COLOR 0
 #define DISPLAY_DEPTH 0
-#define DISPLAY_FEATURES 0
+#define DISPLAY_MATCHES 0
 
 using namespace std;
 
@@ -31,7 +31,7 @@ int main() {
 	}
 
 	FeatureProcessor featureProcessor;
-	if (!featureProcessor.init(SURF, DISPLAY_FEATURES)) {
+	if (!featureProcessor.init(SURF, DISPLAY_MATCHES)) {
 		std::cout << "Failed to initialize the feature processor!" << std::endl;
 		return -1;
 	}
@@ -100,7 +100,8 @@ int main() {
 					cout << "Initializing" << endl;
 					initialized = initer->initialize(currentFrame, matches);
 				}
-				else {
+				
+				if (!initialized) {
 					cout << "Resetting Initializer" << endl;
 					delete initialFrame;
 					delete initer;
@@ -140,7 +141,7 @@ int main() {
                 cv::Point3f objectPointCV(objectPointEigen.x(), objectPointEigen.y(), objectPointEigen.z());
                 objectPoints.push_back(objectPointCV);
 
-                Eigen::Vector2f imagePointEigen = mapPoint->getCorresponding2DKeyPointPositon(currentFrame);
+                Eigen::Vector2f imagePointEigen = mapPoint->getCorresponding2DKeyPointPosition(currentFrame);
                 cv::Point2f imagePointCV(imagePointEigen.x(), imagePointEigen.y());
                 imagePoints.push_back(imagePointCV);
             }
@@ -188,7 +189,7 @@ int main() {
 	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
 	optimizer.optimizeCamerasAndMapPoints(*map);
 
-	cout << map->getKeyFrames()[0]->getPose() << endl;
+	cout << map->getKeyFrames()[1]->getPose() << endl;
 
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
 

@@ -35,4 +35,9 @@ std::vector<float> SceneMap::getMutable3DPointForMapPoint(MapPoint& mapPoint)
 	return std::vector<float>();
 }
 
+int SceneMap::getMapPointCount()
+{
+	return m_mapPoints.size();
+}
+
 

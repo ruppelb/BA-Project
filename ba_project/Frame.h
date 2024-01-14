@@ -23,7 +23,7 @@ public:
 	void setCorners(vector<cv::Point2f> corners);
 	void setMapPoints(std::vector<MapPoint*> mappoints);
 	void addAssociatedMapPoint(int index, MapPoint* mapPoint);
-	void setOutlier(int index, bool outlier);
+	void setOutlier(int index);
 	Matrix4f getPose();
 	Matrix4f getGTPose();
 	bool hasValidPose();

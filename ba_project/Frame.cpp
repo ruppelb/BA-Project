@@ -51,9 +51,9 @@ void Frame::addAssociatedMapPoint(int index, MapPoint* mapPoint)
 	m_mapPoints[index] = mapPoint;
 }
 
-void Frame::setOutlier(int index, bool outlier)
+void Frame::setOutlier(int index)
 {
-	m_outlier[index] = outlier;
+	m_outlier[index] = true;
 }
 
 Matrix4f Frame::getPose()

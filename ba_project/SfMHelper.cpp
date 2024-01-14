@@ -14,19 +14,26 @@ Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(std::vector<cv::Point3f>& object
     std::cout << "Image Points: " << imagePoints.size() << "; Object Points: " << objectPoints.size() << " objectPoints." << std::endl;
 
     //TODO: initialize rvec and tvec based on inital pose of the frame that is aqcuired by constant speed assumption
-    // SolvePnP
-    cv::Mat distCoeffs;
-    cv::Mat rvec, tvec;
+    
+    //minimum of 6 points required
+    if (imagePoints.size() >= 6) {
+        // SolvePnP
+        cv::Mat distCoeffs;
+        cv::Mat rvec, tvec;
 
-    bool success = cv::solvePnP(objectPoints, imagePoints, cameraMatrix, distCoeffs, rvec, tvec);
+        //TODO: Mark outliers accordingly
+        bool success = cv::solvePnPRansac(objectPoints, imagePoints, cameraMatrix, distCoeffs, rvec, tvec);
 
-    if(success){
-        cv::Mat rotationMatrix;
-        cv::Rodrigues(rvec, rotationMatrix);
+        if (success) {
+            cv::Mat rotationMatrix;
+            cv::Rodrigues(rvec, rotationMatrix);
 
-        eigenMatrix = convertToMatrix4f(rotationMatrix, tvec);
-        return eigenMatrix.inverse();
+            eigenMatrix = convertToMatrix4f(rotationMatrix, tvec);
+            return eigenMatrix.inverse();
+        }
     }
+
+    //TODO: How do we indicate when estimate Pose fails?
     return eigenMatrix;
 }
 
@@ -66,52 +73,284 @@ Eigen::Matrix4f SfMHelper::estimatePose(std::vector<cv::Point3f>& objectPoints,
     return pose;
 }
 
+void SfMHelper::setUpDebugCam(std::vector<Point2f>& points1, std::vector<Point2f>&points2, cv::Mat& intr) {
+    points1.clear();
+    points2.clear();
+
+    float f = 100, w = 640, h = 480;
+
+    intr = cv::Mat(3, 3, CV_64FC1);
+    intr.at<double>(0, 0) = f;
+    intr.at<double>(0, 1) = 0.0;
+    intr.at<double>(0, 2) = w / 2;
+    intr.at<double>(1, 0) = 0.0;
+    intr.at<double>(1, 1) = f;
+    intr.at<double>(1, 2) = h / 2;
+    intr.at<double>(2, 0) = 0.;
+    intr.at<double>(2, 1) = 0.;
+    intr.at<double>(2, 2) = 1;
+
+    // set transformation from 1st to 2nd camera (assume K is unchanged)
+    cv::Mat1f rvecDeg = (cv::Mat1f(3, 1) << 45, 0, 0);
+    cv::Mat1f t = (cv::Mat1f(3, 1) << 0, 0, 1);
+
+    cv::Mat rMat;
+    cv::Rodrigues(rvecDeg * CV_PI / 180, rMat);
+    std::cout << "-------------------------------------------\n";
+    std::cout << "Ground truth:\n";
+
+    std::cout << "K = \n" << intr << std::endl << std::endl;
+    Matrix4f extr = convertToMatrix4f(rMat, t);
+    cout << extr.inverse() << endl;
+
+    // set up points on a plane
+    std::vector<cv::Point3f> p3d{ {0, 0, 10},{1, 0, 10},{2, 0, 10}, {100, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
+
+    // project on both cameras
+    cv::projectPoints(p3d,
+        cv::Mat1d::zeros(3, 1),
+        cv::Mat1d::zeros(3, 1),
+        intr,
+        cv::Mat(),
+        points1);
+
+    cv::projectPoints(p3d,
+        rvecDeg * CV_PI / 180,
+        t,
+        intr,
+        cv::Mat(),
+        points2);
+}
+
 
 bool SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches, Matrix4f& pose) {
+
+    //init values for scoring (similar to the way orb slam does it)
+    double sigma = 1.0;
+    const double th = 3.841;
+    const double thScore = 5.991;
+    const double invSigmaSquare = 1.0 / (sigma * sigma);
+
     // Extract matched keypoints from both frames
     std::vector<KeyPoint> keypoints1 = frame1->getKeypoints();
     std::vector<KeyPoint> keypoints2 = frame2->getKeypoints();
 
-    // Convert keypoints to Point2f for findEssentialMat
+    // Convert keypoints to Point2f
     std::vector<Point2f> points1, points2;
+    
     for (int i = 0; i < matches->size(); i++) {
         DMatch match = (*matches)[i];
         points1.push_back(keypoints1[match.queryIdx].pt);
         points2.push_back(keypoints2[match.trainIdx].pt);
     }
 
-    //mask indicates inliers/outliers for recovered pose
-    cv::Mat intrinsicMatrix, mask;;
+    cv::Mat intrinsicMatrix;
     cv::eigen2cv(frame1->getIntrinsics(), intrinsicMatrix);
+    intrinsicMatrix.convertTo(intrinsicMatrix, CV_64FC1);
+
+    //setUpDebugCam(points1, points2, intrinsicMatrix);
+
+    //compute fundamental mat
+    //mask indicates inliers/outliers for recovered pose
+    cv::Mat maskH, maskE;
     // Calculate the Essential Matrix
-    cv::Mat essentialMat = cv::findEssentialMat(points1, points2, intrinsicMatrix, RANSAC, 0.999,1.0,mask);
+    cv::Mat essentialMat = cv::findEssentialMat(points1, points2, intrinsicMatrix, RANSAC, 0.999,1.0,maskE);
+    
+    //cv::Mat fundamentalMat = cv::findFundamentalMat(points2, points1, maskF, RANSAC,0.1,0.99);
+    //compute homography
+    cv::Mat homographyMat = cv::findHomography(points1, points2, RANSAC,1.0, maskH,2000,0.999);
 
-    // Decompose Essential Matrix to get rotation and translation
-    cv::Mat R, t;
-    int inliers = cv::recoverPose(essentialMat, points1, points2, intrinsicMatrix, R, t, mask);
+    // compute average reprojection error as heuristic
+    std::vector<cv::Point2f> HReprojection12(points1.size());
+    cv::perspectiveTransform(points1, HReprojection12, homographyMat);
+    std::vector<cv::Point2f> HReprojection21(points2.size());
+    cv::perspectiveTransform(points2, HReprojection21, homographyMat.inv());
 
-    cout << "#Inliers " << inliers << endl;
-    if (inliers <= 0) {
-        return false;
+    double homographyScore = 0.;
+
+    int HInl = 0;
+    for (size_t i = 0; i < points1.size(); i++) {
+        //only consider inliers
+        if (maskH.at<bool>(i, 0)) {
+            //squared distance
+            double sqrDst1 =  (points2[i] - HReprojection12[i]).ddot(points2[i] - HReprojection12[i]);
+            double sqrDst2 = (points1[i] - HReprojection21[i]).ddot((points1[i] - HReprojection21[i]));
+
+            double chiSquare1 = sqrDst1 * invSigmaSquare;
+            double chiSquare2 = sqrDst2 * invSigmaSquare;
+
+            if (chiSquare1 > thScore) {
+                //mark as additional outlier
+                maskH.at<bool>(i, 0) = false;
+            }
+            else {
+                homographyScore += thScore - chiSquare1;
+            }
+
+            if (chiSquare2 > thScore) {
+                //mark as additional outlier
+                maskH.at<bool>(i, 0) = false;
+            }
+            else {
+                homographyScore += thScore - chiSquare2;
+            }
+
+            //if still inlier count it
+            if (maskH.at<bool>(i, 0)) {
+                HInl++;
+            }
+        }
     }
+    
+    std::cout << "Homography Inlier: " << HInl << " Homography score: " << homographyScore << endl;
+    
+    cv::Mat fundamentalMat = intrinsicMatrix.inv().t() * essentialMat * intrinsicMatrix.inv();
+    std::vector<cv::Point3f> FEpiline12(points1.size());
+    cv::computeCorrespondEpilines(points1,1,fundamentalMat,FEpiline12);
+    std::vector<cv::Point3f> FEpiline21(points2.size());
+    cv::computeCorrespondEpilines(points2,2,fundamentalMat,FEpiline21);
 
-    // Convert R, t to a 4x4 transformation matrix (Matrix4f)
-    pose = convertToMatrix4f(R, t);
+    double fundamentalScore = 0.;
+    int FInl = 0;
+    for (size_t i = 0; i < points1.size(); i++) {
+        //only consider inliers
+        if (maskE.at<bool>(i, 0)) {
+            //point to line distance squared
+            double numerator12 = (points2[i].x * FEpiline12[i].x) + (points2[i].y * FEpiline12[i].y) + FEpiline12[i].z;
+            double sqrDst1 = numerator12 * numerator12 / ((FEpiline12[i].x * FEpiline12[i].x) + (FEpiline12[i].y * FEpiline12[i].y));
+            double numerator21 = (points1[i].x * FEpiline21[i].x) + (points1[i].y * FEpiline21[i].y) + FEpiline21[i].z;
+            double sqrDst2 = numerator21 * numerator21 / ((FEpiline21[i].x * FEpiline21[i].x) + (FEpiline21[i].y * FEpiline21[i].y));
 
-    //mark outlier points
-    for (int i = 0; i < matches->size(); i++) {
-        DMatch match = (*matches)[i];
-        bool inlier = mask.at<bool>(i, 0);
-        if (!inlier) {
-            frame1->setOutlier(match.queryIdx,true);
-            frame2->setOutlier(match.trainIdx, true);
+            double chiSquare1 = sqrDst1 * invSigmaSquare;
+            double chiSquare2 = sqrDst2 * invSigmaSquare;
+
+            if (chiSquare1 > th) {
+                //mark as additional outlier
+                maskE.at<bool>(i, 0) = false;
+            }
+            else {
+                fundamentalScore += thScore - chiSquare1;
+            }
+
+            if (chiSquare2 > th) {
+                //mark as additional outlier
+                maskE.at<bool>(i, 0) = false;
+            }
+            else {
+                fundamentalScore += thScore - chiSquare2;
+            }
+
+            //if still inlier count it
+            if (maskE.at<bool>(i, 0)) {
+                FInl++;
+            }
         }
     }
 
-    return true;
+    std::cout << "Fundamental Inlier: " << FInl << " Fundamental score: " << fundamentalScore << endl;
+    
+
+    //select best result based on heuristic
+    float ratio = homographyScore / (homographyScore + fundamentalScore);
+    bool useH = ratio > 0.4;
+
+    std::cout << "Ratio " << ratio << endl;
+    //decompose chosen to get rotation and translation
+    if (!useH) {
+        //Fundamental/Essential
+        std::cout << "Using Essential Mat" << endl;
+
+        cv::Mat R, t;
+        int inliers = cv::recoverPose(essentialMat, points1, points2, intrinsicMatrix, R, t, maskE);
+        std::cout << "#Inliers " << inliers << endl;
+
+        if (inliers <= 100) {
+            return false;
+        }
+
+        // Convert R, t to a 4x4 transformation matrix (Matrix4f)
+        pose = convertToMatrix4f(R, t).inverse();
+
+        //mark outlier points
+        for (int i = 0; i < matches->size(); i++) {
+            DMatch match = (*matches)[i];
+            bool inlier = maskE.at<bool>(i, 0);
+            if (!inlier) {
+                frame1->setOutlier(match.queryIdx);
+                frame2->setOutlier(match.trainIdx);
+            }
+        }
+
+        return true;
+    }
+    else {
+        //Homography
+        std::cout << "Using Homography Mat" << endl;
+
+        std::vector<cv::Mat> Rs, ts, ns;
+        decomposeHomographyMat(homographyMat, intrinsicMatrix, Rs, ts, ns);
+
+        /*
+        for (int i = 0; i < Rs.size(); i++) {
+            cout << Rs[i] << endl;
+            cout << ts[i] << endl;
+        }*/
+
+        std::vector<int> res;
+        //rectify points
+        std::vector<Point2f> recPoints1, recPoints2;
+        cv::undistortPoints(points1, recPoints1, intrinsicMatrix,cv::Mat());
+        cv::undistortPoints(points2, recPoints2, intrinsicMatrix, cv::Mat());
+        filterHomographyDecompByVisibleRefpoints(Rs, ns, recPoints1, recPoints2, res, maskH);
+        
+        if(res.size()>1) {
+            //we have to find out best solution
+
+            //take solution with z value closest to 1 or -1, since our source plane is the projection plane of camera1 and the normal coordinate is given in camera1's local cordinates (OpenCV assumes positive z in front of camera in camera coords)
+            double largestZ = fabs(ns[res[0]].at<double>(2, 0));
+            int poseIndex = res[0];
+            for (int i = 1; i < res.size(); i++)
+            {
+                int ind = res[i];
+
+                double z = fabs(ns[ind].at<double>(2, 0));
+                
+                if (z > largestZ)
+                {
+                    largestZ = z;
+                    poseIndex = ind;
+                }
+            }
+
+            pose = convertToMatrix4f(Rs[poseIndex], ts[poseIndex]).inverse();
+        }
+        else if(res.size()==1){
+            std::cout << "Unique result" << endl;
+            // Convert R, t to a 4x4 transformation matrix (Matrix4f)
+            pose = convertToMatrix4f(Rs[res[0]], ts[res[0]]).inverse();
+        }
+        else {
+            return false;
+        }
+
+        //mark outlier points
+        for (int i = 0; i < matches->size(); i++) {
+            DMatch match = (*matches)[i];
+            bool inlier = maskH.at<bool>(i, 0);
+            if (!inlier) {
+                frame1->setOutlier(match.queryIdx);
+                frame2->setOutlier(match.trainIdx);
+            }
+        }
+
+        return true;
+
+    }
+
+    return false;
 }
 
-Eigen::Matrix4f SfMHelper::convertToMatrix4f(cv::Mat& R, cv::Mat& t) {
+Eigen::Matrix4f SfMHelper::convertToMatrix4f(cv::Mat R, cv::Mat t) {
     // Create an identity matrix
     Eigen::Matrix4f combined = Eigen::Matrix4f::Identity();
 

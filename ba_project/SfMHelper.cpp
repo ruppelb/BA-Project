@@ -73,7 +73,7 @@ Eigen::Matrix4f SfMHelper::estimatePose(std::vector<cv::Point3f>& objectPoints,
     return pose;
 }
 
-void SfMHelper::setUpDebugCam(std::vector<Point2f>& points1, std::vector<Point2f>&points2, cv::Mat& intr) {
+Matrix4f SfMHelper::setUpDebugCam(std::vector<Point2f>& points1, std::vector<Point2f>&points2, cv::Mat& intr) {
     points1.clear();
     points2.clear();
 
@@ -120,6 +120,7 @@ void SfMHelper::setUpDebugCam(std::vector<Point2f>& points1, std::vector<Point2f
         intr,
         cv::Mat(),
         points2);
+    return extr;
 }
 
 

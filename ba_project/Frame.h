@@ -38,6 +38,12 @@ public:
 	vector<cv::Point2f> getCorners();
 	bool isOutlier(int index);
 
+	template <typename T>
+	std::ostream& operator << (std::ostream& outs)
+	{
+		return outs << "()"; 
+		//TODO fix return outs << "(" << m_pose.getTranslation()  << ")";
+	}
 
 private:
 	//gt attributes

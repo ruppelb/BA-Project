@@ -32,6 +32,7 @@
 #include <unsupported/Eigen/NonLinearOptimization>
 #include <Eigen/Sparse>
 #include <Eigen/SparseCholesky>
+#include <limits> 
 
 typedef Eigen::Matrix<unsigned char, 4, 1> Vector4uc;
 

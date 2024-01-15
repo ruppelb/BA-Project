@@ -48,7 +48,7 @@ int main() {
 	SfMHelper *sfMHelper = new SfMHelper();
 
 	int i = 0;
-	while (sensor.processNextFrame() && i < 10) {
+	while (sensor.processNextFrame() && i < 1) {
 
 		cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
 
@@ -90,7 +90,7 @@ int main() {
 				cout << "Creating Initializer" << endl;
 				//create initializer and set first frame 
 				initialFrame = currentFrame;
-				initer = new Initializer(initialFrame, Standard, map, sfMHelper);
+				initer = new Initializer(initialFrame, GTDepth, map, sfMHelper);
 				initialFrame->setPose(Matrix4f::Identity());
 			}
 			else {
@@ -185,14 +185,49 @@ int main() {
         lastFrame = currentFrame;
 		i++;
 	}
+	// DEBUG testing with own synthetic data
+	std::vector<Point2f> kp1 = std::vector<Point2f>(10);
+	std::vector<Point2f> kp2 = std::vector<Point2f>(10);
+	cv::Mat& debugIntr = cv::Mat(3, 3, CV_64FC1);
+	Eigen::Matrix3f debugIntrEigen = Matrix3f::Zero();
+	std::vector<cv::Point3f> mp3d{ {0, 0.3, 10},{1, 0, 10},{2, 0, 10}, {100, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
+	Matrix4f poseBetweenCameras = sfMHelper->setUpDebugCam(kp1, kp2, debugIntr);
+	cv2eigen(debugIntr, debugIntrEigen);
+	FeatureProcessor* debugfp = new FeatureProcessor();
+
+	Frame* debugFrame1 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), Matrix4f::Identity(), debugIntrEigen, debugfp);
+	Frame* debugFrame2 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), poseBetweenCameras, debugIntrEigen, debugfp);
+	SceneMap* debugMap = new SceneMap();
+	debugFrame1->setDescriptors(cv::Mat(640, 480, CV_32FC3));
+	debugFrame2->setDescriptors(cv::Mat(640, 480, CV_32FC3));
+	debugMap->addKeyFrame(debugFrame1);
+	debugMap->addKeyFrame(debugFrame2);
+	for (int i = 0; i < mp3d.size(); i++) {
+		auto& mp = mp3d[i];
+		Eigen::Vector3f mpEigen = Vector3f::Zero();
+		mpEigen.x() = mp.x;
+		mpEigen.y() = mp.y;
+		mpEigen.z() = mp.z;
+		MapPoint* mp1 = new MapPoint(mpEigen, debugFrame1, (size_t) i);
+		MapPoint* mp2 = new MapPoint(mpEigen, debugFrame1, (size_t) i);
+		debugMap->addMapPoint(mp1);
+		debugMap->addMapPoint(mp2);
+
+	}
+	//map = debugMap;
+	//TODO DEBUG optimization not doing anything cost=0.0 
+	
 	//after processing each frame call the GlobalBAOptimizer
 	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
 	optimizer.optimizeCamerasAndMapPoints(*map);
 
-	cout << map->getKeyFrames()[1]->getPose() << endl;
+	cout << map->getKeyFrames()[0]->getPose() << endl;
 
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
-
+	SimpleMesh finalMesh = SimpleMesh(*map);
+	finalMesh.writeMesh(std::string("mesh.off"));
+	
+	
 	cv::destroyAllWindows();
 	return 0;
 }

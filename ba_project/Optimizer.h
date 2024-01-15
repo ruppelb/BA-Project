@@ -29,7 +29,7 @@ struct ReprojectionError {
     residuals[1] = res[1];
     //apply loss based on characteristics of the rotation matrix: 1. det(rot)=1 2. rot.transpose() =rot.inverse()
     residuals[2] = ceres::abs(1.0 - rot.determinant());
-    residuals[3] = (rot.transpose() - rot.inverse()).lpNorm<1>();
+    residuals[3] = (rot.transpose() - rot.inverse()). template lpNorm<1>();
     return true;
   }
 
@@ -64,7 +64,7 @@ struct PoseOnlyReprojectionError {
         residuals[1] = res[1];
         //apply loss based on characteristics of the rotation matrix: 1. det(rot)=1 2. rot.transpose() =rot.inverse()
         residuals[2] = ceres::abs(1.0 - rot.determinant());
-        residuals[3] = (rot.transpose() - rot.inverse()).lpNorm<1>();
+        residuals[3] = (rot.transpose() - rot.inverse()).template lpNorm<1>();
         return true;
     }
 

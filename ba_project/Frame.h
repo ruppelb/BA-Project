@@ -40,7 +40,8 @@ public:
 	template <typename T>
 	std::ostream& operator << (std::ostream& outs)
 	{
-		return outs << "(" << m_pose.getTranslation()  << ")";
+		return outs << "()"; 
+		//TODO fix return outs << "(" << m_pose.getTranslation()  << ")";
 	}
 
 

@@ -4,6 +4,7 @@
 #include <fstream>
 
 #include "Eigen.h"
+#include "SceneMap.h"
 
 struct Vertex {
 	EIGEN_MAKE_ALIGNED_OPERATOR_NEW
@@ -29,6 +30,19 @@ struct Triangle {
 class SimpleMesh {
 public:
 	SimpleMesh() {}
+	//TODO add triangulation	
+	//constructs mesh from scenemap
+	SimpleMesh(SceneMap& smap,float edgeThreshold = 0.01f) {
+		vector<MapPoint*> map_points = smap.getMapPoints();
+		int map_size = map_points.size();
+		m_vertices.resize(map_size);
+		for(int idx=0; idx<map_size; ++idx){
+			Vector3f position = map_points[idx]->getPosition();
+			m_vertices[idx].position = Vector4f(position.x(), position.y(), position.z(), 1.0f); 
+			//no color
+			m_vertices[idx].color = m_vertices[idx].color = Vector4uc(0, 0, 0, 0);
+		}
+	}
 
 	/**
 	 * Constructs a mesh from the current color and depth image.

@@ -141,7 +141,10 @@ int main() {
 	optimizer.optimizeCamerasAndMapPoints(*map);
 
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
-
+	SimpleMesh finalMesh = SimpleMesh(*map);
+	finalMesh.writeMesh(std::string("mesh.off"));
+	
+	
 	cv::destroyAllWindows();
 	return 0;
 }

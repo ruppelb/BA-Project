@@ -33,6 +33,8 @@ void Frame::setDescriptors(cv::Mat descriptors)
 void Frame::setKeypoints(vector<cv::KeyPoint> keypoints)
 {
 	m_keypoints = keypoints;
+	m_mapPoints = std::vector<MapPoint*>(m_keypoints.size(), nullptr);
+	m_outlier = std::vector<bool>(m_keypoints.size(), false);
 }
 
 void Frame::setCorners(vector<cv::Point2f> corners)

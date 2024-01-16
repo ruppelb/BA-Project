@@ -73,7 +73,7 @@ Eigen::Matrix4f SfMHelper::estimatePose(std::vector<cv::Point3f>& objectPoints,
     return pose;
 }
 
-Matrix4f SfMHelper::setUpDebugCam(std::vector<Point2f>& points1, std::vector<Point2f>&points2, cv::Mat& intr) {
+Matrix4f SfMHelper::setUpDebugCam(std::vector<cv::Point3f> p3d, std::vector<Point2f>& points1, std::vector<Point2f>& points2, cv::Mat& intr) {
     points1.clear();
     points2.clear();
 
@@ -102,9 +102,6 @@ Matrix4f SfMHelper::setUpDebugCam(std::vector<Point2f>& points1, std::vector<Poi
     std::cout << "K = \n" << intr << std::endl << std::endl;
     Matrix4f extr = convertToMatrix4f(rMat, t);
     cout << extr.inverse() << endl;
-
-    // set up points on a plane
-    std::vector<cv::Point3f> p3d{ {0, 0, 10},{1, 0, 10},{2, 0, 10}, {100, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
 
     // project on both cameras
     cv::projectPoints(p3d,
@@ -149,7 +146,8 @@ bool SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *m
     cv::eigen2cv(frame1->getIntrinsics(), intrinsicMatrix);
     intrinsicMatrix.convertTo(intrinsicMatrix, CV_64FC1);
 
-    //setUpDebugCam(points1, points2, intrinsicMatrix);
+    //std::vector<cv::Point3f> p3d{ {0, 0, 10},{1, 0, 10},{2, 0, 10}, {100, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
+    //setUpDebugCam(p3d,points1, points2, intrinsicMatrix);
 
     //compute fundamental mat
     //mask indicates inliers/outliers for recovered pose

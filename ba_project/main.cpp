@@ -48,7 +48,7 @@ int main() {
 	SfMHelper *sfMHelper = new SfMHelper();
 
 	int i = 0;
-	while (sensor.processNextFrame() && i < 1) {
+	while (sensor.processNextFrame() && i < 0) {
 
 		cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
 
@@ -186,20 +186,30 @@ int main() {
 		i++;
 	}
 	// DEBUG testing with own synthetic data
-	std::vector<Point2f> kp1 = std::vector<Point2f>(10);
-	std::vector<Point2f> kp2 = std::vector<Point2f>(10);
+	std::vector<Point2f> p1 = std::vector<Point2f>(10);
+	std::vector<Point2f> p2 = std::vector<Point2f>(10);
 	cv::Mat& debugIntr = cv::Mat(3, 3, CV_64FC1);
 	Eigen::Matrix3f debugIntrEigen = Matrix3f::Zero();
 	std::vector<cv::Point3f> mp3d{ {0, 0.3, 10},{1, 0, 10},{2, 0, 10}, {100, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
-	Matrix4f poseBetweenCameras = sfMHelper->setUpDebugCam(kp1, kp2, debugIntr);
+	Matrix4f poseBetweenCameras = sfMHelper->setUpDebugCam(mp3d,p1, p2, debugIntr).inverse();
 	cv2eigen(debugIntr, debugIntrEigen);
+
+	std::vector<KeyPoint> kp1 = std::vector<KeyPoint>(10);
+	std::vector<KeyPoint> kp2 = std::vector<KeyPoint>(10);
+	for (int i = 0; i < p1.size(); i++) {
+		kp1[i].pt = p1[i];
+		kp2[i].pt = p2[i];
+	}
+	
 	FeatureProcessor* debugfp = new FeatureProcessor();
 
 	Frame* debugFrame1 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), Matrix4f::Identity(), debugIntrEigen, debugfp);
 	Frame* debugFrame2 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), poseBetweenCameras, debugIntrEigen, debugfp);
 	SceneMap* debugMap = new SceneMap();
-	debugFrame1->setDescriptors(cv::Mat(640, 480, CV_32FC3));
-	debugFrame2->setDescriptors(cv::Mat(640, 480, CV_32FC3));
+	debugFrame1->setDescriptors(cv::Mat(10, 10, CV_32FC3));
+	debugFrame2->setDescriptors(cv::Mat(10, 10, CV_32FC3));
+	debugFrame1->setKeypoints(kp1);
+	debugFrame2->setKeypoints(kp2);
 	debugMap->addKeyFrame(debugFrame1);
 	debugMap->addKeyFrame(debugFrame2);
 	for (int i = 0; i < mp3d.size(); i++) {
@@ -209,19 +219,24 @@ int main() {
 		mpEigen.y() = mp.y;
 		mpEigen.z() = mp.z;
 		MapPoint* mp1 = new MapPoint(mpEigen, debugFrame1, (size_t) i);
-		MapPoint* mp2 = new MapPoint(mpEigen, debugFrame1, (size_t) i);
+		mp1->addObservation(debugFrame2, i);
 		debugMap->addMapPoint(mp1);
-		debugMap->addMapPoint(mp2);
-
+		debugFrame1->addAssociatedMapPoint(i,mp1);
+		debugFrame2->addAssociatedMapPoint(i, mp1);
 	}
 	//map = debugMap;
 	//TODO DEBUG optimization not doing anything cost=0.0 
 	
 	//after processing each frame call the GlobalBAOptimizer
 	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
-	optimizer.optimizeCamerasAndMapPoints(*map);
+	optimizer.optimizeCamerasAndMapPoints(*debugMap);
 
-	cout << map->getKeyFrames()[0]->getPose() << endl;
+	cout << debugMap->getKeyFrames()[0]->getPose() << endl;
+	cout << debugMap->getKeyFrames()[1]->getPose() << endl;
+
+	Matrix4f relPose = debugFrame1->getPose().inverse() * debugFrame2->getPose();
+	cout << "Relative Pose \n" << relPose << endl;
+	cout << "Relative GT Pose \n" << poseBetweenCameras << endl;
 
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
 	SimpleMesh finalMesh = SimpleMesh(*map);

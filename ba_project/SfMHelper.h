@@ -31,7 +31,7 @@ public:
 
     cv::Mat getCVProjectionMatrix(Frame* frame);
 
-    Eigen::Matrix4f setUpDebugCam(std::vector<Point2f>& points1, std::vector<Point2f>& points2, cv::Mat& intr);
+    Eigen::Matrix4f setUpDebugCam(std::vector < cv::Point3f> p3d, std::vector<Point2f>& points1, std::vector<Point2f>& points2, cv::Mat& intr);
 private:
     EstimationType estimation;
 

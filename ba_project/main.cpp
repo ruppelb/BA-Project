@@ -205,6 +205,7 @@ int main() {
 
 	Frame* debugFrame1 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), Matrix4f::Identity(), debugIntrEigen, debugfp);
 	Frame* debugFrame2 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), poseBetweenCameras, debugIntrEigen, debugfp);
+	debugFrame2->setPose(poseBetweenCameras);
 	SceneMap* debugMap = new SceneMap();
 	debugFrame1->setDescriptors(cv::Mat(10, 10, CV_32FC3));
 	debugFrame2->setDescriptors(cv::Mat(10, 10, CV_32FC3));

@@ -5,6 +5,21 @@
 #include "Frame.h"
 #include "SceneMap.h"
 
+
+template <typename T>
+static inline void RodToMatC(const Eigen::Matrix<T, 3, 1>& rotVec, Eigen::Matrix<T, 3, 3>* rotMat)
+{
+    T angle = rotVec.template lpNorm<2>();
+    if (angle == T(0)) {
+        return Matrix<T, 3, 3>::Identity();
+    }
+
+    Eigen::Matrix<T, 3, 3> rotVec_hat;
+    rotVec_hat << T(0), -rotVec(2), rotVec(1), rotVec(2), T(0), -rotVec(0), -rotVec(1), rotVec(0), T(0);
+
+    rotMat = Matrix<T, 3, 3>::Identity() + ((Eigen::sin(angle) / angle) * rotVec_hat) + (((T(1.0) - Eigen::cos(angle)) / (angle * angle)) * rotVec_hat * rotVec_hat);
+}
+
 struct ReprojectionError {
     ReprojectionError(Vector2f observedPos, Matrix3f cameraIntrinsics)
       : observed_pos(observedPos), cameraIntrinsics(cameraIntrinsics) {}
@@ -95,6 +110,31 @@ public:
     }
 
     virtual void optimizeCamerasAndMapPoints(SceneMap& map) = 0;
+
+    static Matrix3f RodToMat(const Eigen::Vector3d rotVec)
+    {
+        double angle = rotVec.norm();
+        if (angle == 0) {
+            return Matrix3f::Identity();
+        }
+
+        Eigen::Matrix3d rotVec_hat;
+        rotVec_hat << 0, -rotVec(2), rotVec(1), rotVec(2), 0, -rotVec(0), -rotVec(1), rotVec(0), 0;
+
+        return (Matrix3d::Identity() + ((sin(angle)/ angle) * rotVec_hat) + (((1.0 - cos(angle))/ (angle * angle)) * rotVec_hat * rotVec_hat)).cast<float>();
+    }
+
+    static Vector3d MatToRod(const Eigen::Matrix3f rotMat)
+    {
+        Matrix3d drotMat = rotMat.cast<double>();
+        double angle = acos((drotMat.trace() - 1.0) / 2.0);
+        double a1 = drotMat.coeff(2, 1) - drotMat.coeff(1, 2);
+        double a2 = drotMat.coeff(0, 2) - drotMat.coeff(2, 0);
+        double a3 = drotMat.coeff(1, 0) - drotMat.coeff(0, 1);
+
+        return (angle / (2 * sin(angle))) * Vector3d(a1, a2, a3);
+    }
+
 
 protected:
     unsigned m_nIterations;
@@ -244,7 +284,7 @@ public:
     }
 
     void optimizeCameraPose(Frame* frame) {
-
+        
         auto frames = std::vector<Frame*>{ frame };
         auto points = frame->getMapPoints();
 

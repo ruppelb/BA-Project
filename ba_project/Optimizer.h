@@ -109,8 +109,6 @@ public:
         m_nIterations = nIterations;
     }
 
-    virtual void optimizeCamerasAndMapPoints(SceneMap& map) = 0;
-
     static Matrix3f RodToMat(const Eigen::Vector3d rotVec)
     {
         double angle = rotVec.norm();
@@ -158,7 +156,7 @@ class GlobalBAOptimizer : public BAOptimizer {
 public:
     GlobalBAOptimizer() {}
 
-    virtual void optimizeCamerasAndMapPoints(SceneMap& optimizedMap) override {
+    void optimizeCamerasAndMapPoints(SceneMap* optimizedMap) {
 
         // The initial estimate of Ts and Xs is given in the map
         //SceneMap optimizedMap = initialMap;
@@ -167,8 +165,8 @@ public:
         // We optimize on all Cameras {rotation[3], translation[3]} and MapPoints {Vector3f}
         //SceneMap incrementMap = SceneMap();
 
-        auto frames = optimizedMap.getKeyFrames();
-        auto points = optimizedMap.getMapPoints();
+        auto frames = optimizedMap->getKeyFrames();
+        auto points = optimizedMap->getMapPoints();
 
         std::vector<Matrix<double, 3, 4>> optimizedExtr = std::vector<Matrix<double, 3, 4>>(frames.size());
         std::map<MapPoint*, Vector3d> optimizedPoints;
@@ -274,14 +272,9 @@ private:
     }
 };
 
-class MotionOnlyBAOptimizer {
-
-protected:
-    unsigned int m_nIterations;
+class MotionOnlyBAOptimizer : public BAOptimizer {
 public:
-    MotionOnlyBAOptimizer() {
-        m_nIterations = 3;
-    }
+    MotionOnlyBAOptimizer() {}
 
     void optimizeCameraPose(Frame* frame) {
         

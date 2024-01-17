@@ -193,7 +193,7 @@ void Initializer::initMap(Frame* currentFrame, std::vector<DMatch> matches)
 
 	//Global BA
 	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
-	optimizer.optimizeCamerasAndMapPoints(*m_sceneMap);
+	optimizer.optimizeCamerasAndMapPoints(m_sceneMap);
 
 	cout << "Optimized Pose: \n" << currentFrame->getPose() << endl;
 }

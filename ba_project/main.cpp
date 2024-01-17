@@ -230,7 +230,7 @@ int main() {
 	
 	//after processing each frame call the GlobalBAOptimizer
 	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
-	optimizer.optimizeCamerasAndMapPoints(*debugMap);
+	optimizer.optimizeCamerasAndMapPoints(debugMap);
 
 	cout << debugMap->getKeyFrames()[0]->getPose() << endl;
 	cout << debugMap->getKeyFrames()[1]->getPose() << endl;

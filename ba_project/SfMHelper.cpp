@@ -96,12 +96,12 @@ Matrix4f SfMHelper::setUpDebugCam(std::vector<cv::Point3f> p3d, std::vector<Poin
 
     cv::Mat rMat;
     cv::Rodrigues(rvecDeg * CV_PI / 180, rMat);
-    std::cout << "-------------------------------------------\n";
-    std::cout << "Ground truth:\n";
+    //std::cout << "-------------------------------------------\n";
+    //std::cout << "Ground truth:\n";
 
-    std::cout << "K = \n" << intr << std::endl << std::endl;
+    //std::cout << "K = \n" << intr << std::endl << std::endl;
     Matrix4f extr = convertToMatrix4f(rMat, t);
-    cout << extr.inverse() << endl;
+    //cout << extr.inverse() << endl;
 
     // project on both cameras
     cv::projectPoints(p3d,

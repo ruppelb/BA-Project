@@ -1,22 +1,19 @@
 #pragma once
 
+#include "Optimizer.h"
 #include "Eigen.h"
 #include <opencv2/opencv.hpp>
 #include <opencv2/calib3d.hpp>
-#include "Frame.h"
-#include "SceneMap.h"
 #include <vector>
 
 
-enum EstimationType{PNP};
+enum EstimationType{PNP,BA};
 
 class SfMHelper{
 public:
     SfMHelper(EstimationType m_estimation = EstimationType::PNP) : estimation(m_estimation) {}
 
-    Eigen::Matrix4f estimatePose(std::vector<cv::Point3f>& objectPoints,
-                                            std::vector<cv::Point2f>& imagePoints,
-                                            cv::Mat& cameraMatrix);
+    void estimatePose(Frame* frame);
 
     Eigen::Vector3f triangulatePoint(cv::Mat projMatrix1,
                              cv::Mat projMatrix2,
@@ -38,5 +35,6 @@ private:
     Eigen::Matrix4f estimatePoseUsingPnP(std::vector<cv::Point3f>& objectPoints,
                                               std::vector<cv::Point2f>& imagePoints,
                                               cv::Mat& cameraMatrix);
+    void estimatePoseUsingBA(Frame* frame);
 
 };

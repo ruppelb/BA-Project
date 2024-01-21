@@ -21,4 +21,5 @@ public:
 	std::vector<float> getMutableCameraForFrame(Frame& frame);
 	std::vector<float> getMutable3DPointForMapPoint(MapPoint& mapPoint);
 	int getMapPointCount();
+	int getKeyFrameCount();
 };

@@ -37,6 +37,17 @@ Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(std::vector<cv::Point3f>& object
     return eigenMatrix;
 }
 
+void SfMHelper::estimatePoseUsingBA(Frame* frame)
+{
+    cout << "Initial Pose \n" << frame->getPose() << endl;
+    //optimize pose with motion only BA
+    MotionOnlyBAOptimizer optimizer = MotionOnlyBAOptimizer();
+    optimizer.setNbOfIterations(4);
+    optimizer.optimizeCameraPose(frame);
+
+    cout << "Optimized Pose \n" << frame->getPose() << endl;
+}
+
 Vector3f SfMHelper::triangulatePoint(cv::Mat projMatrix1,
                                     cv::Mat projMatrix2,
                                     cv::Point2f point1,
@@ -58,19 +69,38 @@ Vector3f SfMHelper::triangulatePoint(cv::Mat projMatrix1,
 }
 
 
-Eigen::Matrix4f SfMHelper::estimatePose(std::vector<cv::Point3f>& objectPoints,
-                                        std::vector<cv::Point2f>& imagePoints,
-                                        cv::Mat& cameraMatrix) {
-    Eigen::Matrix4f pose;
+void SfMHelper::estimatePose(Frame* frame) {
     switch (estimation)
     {
         case PNP:
-            pose = estimatePoseUsingPnP(objectPoints, imagePoints, cameraMatrix);
+            {
+                //convert data to opencv
+                std::vector<cv::Point3f> objectPoints;
+                std::vector<cv::Point2f> imagePoints;
+
+                for (auto& mapPoint : frame->getMapPoints()) {
+                    if (mapPoint) {
+                        Eigen::Vector3f objectPointEigen = mapPoint->getPosition();
+                        cv::Point3f objectPointCV(objectPointEigen.x(), objectPointEigen.y(), objectPointEigen.z());
+                        objectPoints.push_back(objectPointCV);
+
+                        Eigen::Vector2f imagePointEigen = mapPoint->getCorresponding2DKeyPointPosition(frame);
+                        cv::Point2f imagePointCV(imagePointEigen.x(), imagePointEigen.y());
+                        imagePoints.push_back(imagePointCV);
+                    }
+                }
+
+                cv::Mat cvintrinsics;
+                cv::eigen2cv(frame->getIntrinsics(), cvintrinsics);
+                frame->setPose(estimatePoseUsingPnP(objectPoints, imagePoints, cvintrinsics));
+            }
+            break;
+        case BA:
+            estimatePoseUsingBA(frame);
             break;
         default:
             break;
     }
-    return pose;
 }
 
 Matrix4f SfMHelper::setUpDebugCam(std::vector<cv::Point3f> p3d, std::vector<Point2f>& points1, std::vector<Point2f>& points2, cv::Mat& intr) {

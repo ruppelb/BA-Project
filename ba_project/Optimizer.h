@@ -355,40 +355,40 @@ public:
 
     void optimizeCameraPose(Frame* frame) {
         
-        auto frames = std::vector<Frame*>{ frame };
         auto points = frame->getMapPoints();
 
-        Matrix<double, 3, 4> optimizedExtr;
-        std::map<MapPoint*, Vector3d> optimizedPoints;
-
-        // TODO optional filtering of correspondences (possibly partly done in the FeatureProcessor?)
-        // pruneCorrespondences(matches);
-        
-        // Prepare BA constraints
-        
-        ceres::Problem problem;
-        prepareConstraints(frames, points, problem, optimizedExtr, optimizedPoints);
-
-        // Configure options for the solver.
-        ceres::Solver::Options options;
-        configureSolver(options);
-
-        cout << "Motion only BA with " << optimizedPoints.size() << " map points." << endl;
-
         for (int i = 0; i < m_nIterations; ++i) {
+
+            Matrix<double, 3, 4> optimizedExtr;
+            std::map<MapPoint*, Vector3d> optimizedPoints;
+
+            // TODO optional filtering of correspondences (possibly partly done in the FeatureProcessor?)
+            // pruneCorrespondences(matches);
+        
+            // Prepare BA constraints
+        
+            ceres::Problem problem;
+            prepareConstraints(frame, points, problem, optimizedExtr, optimizedPoints);
+
+            // Configure options for the solver.
+            ceres::Solver::Options options;
+            configureSolver(options);
+
+            cout << "Motion only BA with " << problem.NumResidualBlocks() << " map points." << endl;
 
             // Run the solver (for one iteration).
             ceres::Solver::Summary summary;
             ceres::Solve(options, &problem, &summary);
             std::cout << summary.BriefReport() << std::endl;
             //std::cout << summary.FullReport() << std::endl;
-        }
 
-        // Update the frame position with the optimized result
-        Matrix4f newPose = Matrix4f::Identity();
-        newPose.block(0, 0, 3, 4) = optimizedExtr.cast<float>();
-        frame->setPose(newPose.inverse());
-        
+            // Update the frame position with the optimized result
+            Matrix4f newPose = Matrix4f::Identity();
+            newPose.block(0, 0, 3, 4) = optimizedExtr.cast<float>();
+            frame->setPose(newPose.inverse());
+
+            removeOutlier(frame);
+        }    
     }
 
 
@@ -400,48 +400,77 @@ private:
         options.use_nonmonotonic_steps = false;
         options.linear_solver_type = ceres::DENSE_SCHUR; //DENSE_SCHUR advised; Ceres tutorial says that it is "well large for DENSE_QR anyways"
         options.minimizer_progress_to_stdout = 1;
-        options.max_num_iterations = 300;
+        options.max_num_iterations = 20;
         options.num_threads = 4;
         options.logging_type = ceres::SILENT;
     }
 
-    void prepareConstraints(const std::vector<Frame*>& frames, const std::vector<MapPoint*>& points, ceres::Problem& problem, Matrix<double, 3, 4>& optimizedExtr, std::map<MapPoint*, Vector3d>& optimizedPoints) const {
+    void prepareConstraints(Frame* frame, const std::vector<MapPoint*>& points, ceres::Problem& problem, Matrix<double, 3, 4>& optimizedExtr, std::map<MapPoint*, Vector3d>& optimizedPoints) const {
 
-        for (int i = 0; i < points.size(); ++i) {
-            auto point = points[i];
+        optimizedExtr = frame->getPose().inverse().cast<double>().block(0, 0, 3, 4);        
 
-            //only process mappoints that were properly associated with keypoints
-            if (point != nullptr) {
-                Vector3d position = Vector3d(point->getPosition().cast<double>());
+        for (int j = 0; j < points.size(); ++j) {
+            auto mapPoint = points.at(j);
 
-                optimizedPoints.insert(std::make_pair(point, position));
+            //only process mappoints that were properly associated with keypoints and skip outliers
+            if (mapPoint != nullptr && !frame->isOutlier(j)) {
+
+                Vector3d pointPos = Vector3d(mapPoint->getPosition().cast<double>());
+                optimizedPoints.insert(std::make_pair(mapPoint, pointPos));
+
+                Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
+
+                ceres::CostFunction* cost_function = PoseOnlyReprojectionError::Create(keypointPos, frame->getIntrinsics(), mapPoint->getPosition().homogeneous());
+
+                // loss function (soft selection)
+                auto loss_function = new ceres::HuberLoss(sqrt(5.991));
+                //expects double*; TODO investigate if it could improve performance by adding parameter blocks???
+                problem.AddResidualBlock(cost_function, loss_function, optimizedExtr.data());
             }
         }
 
+    }
 
-        for (int i = 0; i < frames.size(); ++i) {
-            auto frame = frames[i];
-            auto visibleMapPoints = frame->getMapPoints();
+    void removeOutlier(Frame* frame) {
 
-            optimizedExtr = frame->getPose().inverse().cast<double>().block(0, 0, 3, 4);
+        int keypointCount = frame->getKeypointCount();
+        Matrix4f extr = frame->getPose().inverse();
+        Matrix3f intr = frame->getIntrinsics();
 
-            for (int j = 0; j < visibleMapPoints.size(); ++j) {
-                auto mapPoint = visibleMapPoints.at(j);
+        int numOutlier = 0;
+        int numInlier = 0;
 
-                //only process mappoints that were properly associated with keypoints and skip outliers
-                if (mapPoint != nullptr && !frame->isOutlier(j)) {
+        for (int i = 0; i < keypointCount; i++) {
+            KeyPoint* keyPoint = frame->getKeypoint(i);
+            MapPoint* mapPoint = frame->getMapPoint(i);
 
-                    Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
+            if (mapPoint) {
+                //only process keypoints that have associated mappoints
+                float chiThresh = 5.991;
+                float sigmaFactor = 1.2;
+                float invSigmaP = 1.0 / pow(1.2, keyPoint->octave);
 
-                    ceres::CostFunction* cost_function = PoseOnlyReprojectionError::Create(keypointPos, frame->getIntrinsics(), mapPoint->getPosition().homogeneous());
+                Vector2f keyPointPos;
+                keyPointPos << keyPoint->pt.x, keyPoint->pt.y;
 
-                    // loss function (soft selection)
-                    auto loss_function = new ceres::HuberLoss(sqrt(5.991));
-                    //expects double*; TODO investigate if it could improve performance by adding parameter blocks???
-                    problem.AddResidualBlock(cost_function,loss_function,optimizedExtr.data());
+                Vector2f projPos = (intr * (extr * (mapPoint->getPosition().homogeneous())).hnormalized()).hnormalized();
+
+                float squaredDist = (projPos- keyPointPos).norm();
+                float chiSquare = squaredDist * invSigmaP;
+
+                if (chiSquare > chiThresh) {
+                    //mark keypoint as outlier for now and therefore exclude it from further optimizations
+                    frame->setOutlier(i);
+                    numOutlier++;
+                }
+                else {
+                    //mark keypoint as inlier and therefore include it in further optimizations
+                    frame->setInlier(i);
+                    numInlier++;
                 }
             }
         }
 
+        cout << "Set " << numOutlier << " outliers and " << numInlier << " inliers after Optimization" << endl;
     }
 };

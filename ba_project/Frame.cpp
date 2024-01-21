@@ -58,6 +58,11 @@ void Frame::setOutlier(int index)
 	m_outlier[index] = true;
 }
 
+void Frame::setInlier(int index)
+{
+	m_outlier[index] = false;
+}
+
 Matrix4f Frame::getPose()
 {
 	return m_pose;
@@ -116,6 +121,11 @@ cv::KeyPoint* Frame::getKeypoint(int index){
         return nullptr;
     }
     return &m_keypoints[index];
+}
+
+int Frame::getKeypointCount()
+{
+	return m_keypoints.size();
 }
 
 vector<cv::Point2f> Frame::getCorners()

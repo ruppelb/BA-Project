@@ -24,6 +24,7 @@ public:
 	void setMapPoints(std::vector<MapPoint*> mappoints);
 	void addAssociatedMapPoint(int index, MapPoint* mapPoint);
 	void setOutlier(int index);
+	void setInlier(int index);
 	Matrix4f getPose();
 	Matrix4f getGTPose();
 	bool hasValidPose();
@@ -35,6 +36,7 @@ public:
     cv::Mat getDescriptors();
 	vector<cv::KeyPoint> getKeypoints();
 	cv::KeyPoint* getKeypoint(int index);
+	int getKeypointCount();
 	vector<cv::Point2f> getCorners();
 	bool isOutlier(int index);
 

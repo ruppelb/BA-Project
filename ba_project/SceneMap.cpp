@@ -40,4 +40,9 @@ int SceneMap::getMapPointCount()
 	return m_mapPoints.size();
 }
 
+int SceneMap::getKeyFrameCount()
+{
+	return m_keyframes.size();
+}
+
 

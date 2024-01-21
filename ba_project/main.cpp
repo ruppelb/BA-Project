@@ -131,24 +131,7 @@ int main() {
 		//TODO: set initial pose based on constant speed assumption
 
 		// Estimate pose of currentFrame
-		cv::Mat intrinsics;
-		cv::eigen2cv(currentFrame->getIntrinsics(), intrinsics);
-		std::vector<cv::Point3f> objectPoints;
-		std::vector<cv::Point2f> imagePoints;
-
-		for (auto& mapPoint : currentFrame->getMapPoints()) {
-			if (mapPoint) {
-				Eigen::Vector3f objectPointEigen = mapPoint->getPosition();
-				cv::Point3f objectPointCV(objectPointEigen.x(), objectPointEigen.y(), objectPointEigen.z());
-				objectPoints.push_back(objectPointCV);
-
-				Eigen::Vector2f imagePointEigen = mapPoint->getCorresponding2DKeyPointPosition(currentFrame);
-				cv::Point2f imagePointCV(imagePointEigen.x(), imagePointEigen.y());
-				imagePoints.push_back(imagePointCV);
-			}
-		}
-
-		currentFrame->setPose(sfMHelper->estimatePose(objectPoints, imagePoints, intrinsics));
+		sfMHelper->estimatePose(currentFrame);
 
 		// After we set the pose for the new camera, we can triangulate points that were not recorded yet
 		for (auto& match : matches) {

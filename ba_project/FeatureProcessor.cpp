@@ -14,7 +14,7 @@ bool FeatureProcessor::init(FeatureType type, bool drawMatches, bool drawFeature
 	if (type == SURF) {
 		//init surf detector
 		int minHessian = 400;
-		m_surfDetector = cv::xfeatures2d::SURF::create(minHessian);
+		m_surfDetector = cv::xfeatures2d::SURF::create(minHessian,8);
 	}
 
 	return true;

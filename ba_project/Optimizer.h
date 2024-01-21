@@ -6,6 +6,8 @@
 #include "SceneMap.h"
 
 
+#define MATRIX_ERROR 1
+
 template <typename T>
 static inline void RodToMatC(const Eigen::Matrix<T, 3, 1>& rotVec, Eigen::Matrix<T, 3, 3>* rotMat)
 {
@@ -69,25 +71,25 @@ struct ReprojectionError {
    Matrix3f cameraIntrinsics;
 };
 
-//Eigen::VectorXd buildCamera(Frame* frame) {
-//    // fixed camera intrinsics
-//    // TODO could make it dependable on the cameraIntrinsics from the dataset/VirtualSensor
-//    //VectorXd camera = VectorXd(6);
-//
-//    // camera[0,1,2] are the angle-axis rotation as a Rodrigues’ axis-angle vector
-//    //Matrix4f pose = frame->getPose();
-//    //Matrix3f rotm = pose.block(0, 0, 3, 3);
-//    //camera.block(0, 0, 3, 1) = MatToRod(rotm); //as a Rodrigues’ axis-angle vector
-//    // camera[3,4,5] are the translation.
-//    //camera.block(3, 0, 3, 1) = pose.block(0, 3, 3, 1);
-//
-//    //camera[6] = 1.0;
-//    //camera[7] = 0.0;
-//    //camera[8] = 0.0;
-//
-//    return Eigen::VectorXd(6); // camera;
-//
-//};
+static VectorXd buildCamera(Frame* frame) {
+    // camera intrinsics handling in ReprojectionError.operator itself
+    VectorXd camera = VectorXd(6);
+
+    // camera[0,1,2] are the angle-axis rotation as a Rodrigues’ axis-angle vector
+    Matrix4f pose = frame->getPose();
+    Matrix3f rotm = pose.block(0, 0, 3, 3);
+    camera.block(0, 0, 3, 1) = MatToRod(rotm); //as a Rodrigues’ axis-angle vector
+    // camera[3,4,5] are the translation
+    camera.block(3, 0, 3, 1) = pose.block(0, 3, 3, 1).cast<double>();
+
+    //camera[6] = 1.0;
+    //camera[7] = 0.0;
+    //camera[8] = 0.0;
+
+    return camera;
+
+}
+
 //adapted from http://ceres-solver.org/nnls_tutorial.html#bundle-adjustment
 struct SnavelyReprojectionError {
     SnavelyReprojectionError(double observed_x, double observed_y, Matrix3f cameraIntrinsics)
@@ -136,10 +138,16 @@ struct SnavelyReprojectionError {
 
     // Factory to hide the construction of the CostFunction object from
     // the client code.
-    static ceres::CostFunction* Create(const double observed_x,
-        const double observed_y, const Matrix3f cameraIntrinsics) {
-        return (new ceres::AutoDiffCostFunction<SnavelyReprojectionError, 2, 6, 3>(
-            new SnavelyReprojectionError(observed_x, observed_y, cameraIntrinsics)));
+    static ceres::CostFunction* Create(const Vector2f observedPos, const Matrix3f cameraIntrinsics) {
+        if (MATRIX_ERROR) {
+            return (new ceres::AutoDiffCostFunction<ReprojectionError, 4, 12, 3>(
+                new ReprojectionError(observedPos, cameraIntrinsics)));
+        }
+        else {
+            return (new ceres::AutoDiffCostFunction<SnavelyReprojectionError, 2, 6, 3>(
+                new SnavelyReprojectionError(observedPos.x(), observedPos.y(), cameraIntrinsics)
+            ));
+        }
     }
 
     double observed_x;
@@ -335,7 +343,7 @@ private:
                     Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
 
                     ceres::CostFunction* cost_function =
-                        ReprojectionError::Create(keypointPos, frame->getIntrinsics());
+                        SnavelyReprojectionError::Create(keypointPos, frame->getIntrinsics());
                     // loss function (soft selection)
                     auto loss_function = new ceres::HuberLoss(1.0);
                     //expects double*; TODO investigate if it could improve performance by adding parameter blocks???

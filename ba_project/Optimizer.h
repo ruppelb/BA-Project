@@ -19,6 +19,16 @@ static inline void RodToMatC(const Eigen::Matrix<T, 3, 1>& rotVec, Eigen::Matrix
 
     rotMat = Matrix<T, 3, 3>::Identity() + ((Eigen::sin(angle) / angle) * rotVec_hat) + (((T(1.0) - Eigen::cos(angle)) / (angle * angle)) * rotVec_hat * rotVec_hat);
 }
+static Vector3d MatToRod(const Eigen::Matrix3f rotMat)
+{
+    Matrix3d drotMat = rotMat.cast<double>();
+    double angle = acos((drotMat.trace() - 1.0) / 2.0);
+    double a1 = drotMat.coeff(2, 1) - drotMat.coeff(1, 2);
+    double a2 = drotMat.coeff(0, 2) - drotMat.coeff(2, 0);
+    double a3 = drotMat.coeff(1, 0) - drotMat.coeff(0, 1);
+
+    return (angle / (2 * sin(angle))) * Vector3d(a1, a2, a3);
+}
 
 struct ReprojectionError {
     ReprojectionError(Vector2f observedPos, Matrix3f cameraIntrinsics)
@@ -58,6 +68,85 @@ struct ReprojectionError {
    Vector2f observed_pos;
    Matrix3f cameraIntrinsics;
 };
+
+//Eigen::VectorXd buildCamera(Frame* frame) {
+//    // fixed camera intrinsics
+//    // TODO could make it dependable on the cameraIntrinsics from the dataset/VirtualSensor
+//    //VectorXd camera = VectorXd(6);
+//
+//    // camera[0,1,2] are the angle-axis rotation as a Rodrigues’ axis-angle vector
+//    //Matrix4f pose = frame->getPose();
+//    //Matrix3f rotm = pose.block(0, 0, 3, 3);
+//    //camera.block(0, 0, 3, 1) = MatToRod(rotm); //as a Rodrigues’ axis-angle vector
+//    // camera[3,4,5] are the translation.
+//    //camera.block(3, 0, 3, 1) = pose.block(0, 3, 3, 1);
+//
+//    //camera[6] = 1.0;
+//    //camera[7] = 0.0;
+//    //camera[8] = 0.0;
+//
+//    return Eigen::VectorXd(6); // camera;
+//
+//};
+//adapted from http://ceres-solver.org/nnls_tutorial.html#bundle-adjustment
+struct SnavelyReprojectionError {
+    SnavelyReprojectionError(double observed_x, double observed_y, Matrix3f cameraIntrinsics)
+        : observed_x(observed_x), observed_y(observed_y), cameraIntrinsics(cameraIntrinsics) {}
+
+    template <typename T>
+    bool operator()(const T* const camera,
+        const T* const point,
+        T* residuals) const {
+        T p[3];
+        // camera[0,1,2] are the angle-axis rotation.
+        ceres::AngleAxisRotatePoint(camera, point, p);
+        // camera[3,4,5] are the translation.
+        p[0] += camera[3]; p[1] += camera[4]; p[2] += camera[5];
+
+        // Compute the center of distortion. The sign change comes from
+        // the camera model that Noah Snavely's Bundler assumes, whereby
+        // the camera coordinate system has a negative z axis.
+        T xp = -p[0] / p[2];
+        T yp = -p[1] / p[2];
+
+        // without optimizing any intrinsics the cost is around 1e+3 (same dimension as starting cost)
+        // without huberloss (just nullptr) is around 5e-12 again; but all values pose/rot values are too large
+        //
+        ////no distortion
+        T distortion = (T)1.0;
+        //// Apply second and fourth order radial distortion.
+        //const T& l1 = (T) cameraIntrinsics[1];
+        //const T& l2 = (T) cameraIntrinsics[2];
+        //T r2 = xp*xp + yp*yp;
+        //T distortion = 1.0 + r2 * (l1 + l2 * r2);
+        // 
+        //// Compute final projected point position with focal length and principal point
+        const T& focalx = (T)cameraIntrinsics(0, 0);
+        const T& focaly = (T)cameraIntrinsics(1, 1);
+        const T& mx = (T)cameraIntrinsics(0, 2);
+        const T& my = (T)cameraIntrinsics(1, 2);
+        T predicted_x = focalx * distortion * xp + mx;
+        T predicted_y = focaly * distortion * yp + my;
+
+        // The error is the difference between the predicted and observed position.
+        residuals[0] = predicted_x - T(observed_x);
+        residuals[1] = predicted_y - T(observed_y);
+        return true;
+    }
+
+    // Factory to hide the construction of the CostFunction object from
+    // the client code.
+    static ceres::CostFunction* Create(const double observed_x,
+        const double observed_y, const Matrix3f cameraIntrinsics) {
+        return (new ceres::AutoDiffCostFunction<SnavelyReprojectionError, 2, 6, 3>(
+            new SnavelyReprojectionError(observed_x, observed_y, cameraIntrinsics)));
+    }
+
+    double observed_x;
+    double observed_y;
+    Matrix3f cameraIntrinsics;
+};
+
 
 
 struct PoseOnlyReprojectionError {
@@ -121,18 +210,6 @@ public:
 
         return (Matrix3d::Identity() + ((sin(angle)/ angle) * rotVec_hat) + (((1.0 - cos(angle))/ (angle * angle)) * rotVec_hat * rotVec_hat)).cast<float>();
     }
-
-    static Vector3d MatToRod(const Eigen::Matrix3f rotMat)
-    {
-        Matrix3d drotMat = rotMat.cast<double>();
-        double angle = acos((drotMat.trace() - 1.0) / 2.0);
-        double a1 = drotMat.coeff(2, 1) - drotMat.coeff(1, 2);
-        double a2 = drotMat.coeff(0, 2) - drotMat.coeff(2, 0);
-        double a3 = drotMat.coeff(1, 0) - drotMat.coeff(0, 1);
-
-        return (angle / (2 * sin(angle))) * Vector3d(a1, a2, a3);
-    }
-
 
 protected:
     unsigned m_nIterations;

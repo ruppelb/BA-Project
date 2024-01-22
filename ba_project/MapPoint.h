@@ -31,6 +31,10 @@ public:
 	std::string toString() {
 		return std::string("[" + std::to_string(m_worldPosition.x()) + ", " + std::to_string(m_worldPosition.y()) + ", " + std::to_string(m_worldPosition.z()) + "]");
 	}
+
+	Frame* getReferenceFrame() {
+		return m_referenceKeyframe;
+	}
 private:
 	Vector3f m_worldPosition;
 	std::map<Frame*, size_t> m_observingKeyframes; // the (value, size_t) should be the index in the mapPoint list for the (key as) keyFrame

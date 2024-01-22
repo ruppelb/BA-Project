@@ -32,6 +32,7 @@ find_package(glog REQUIRED)
 get_target_property(GLOG_DLL_PATH_DEBUG glog::glog IMPORTED_LOCATION_DEBUG)
 get_target_property(GLOG_DLL_PATH_RELEASE glog::glog IMPORTED_LOCATION_RELEASE)
 find_package(OpenCV REQUIRED)
+find_package(PCL 1.12 REQUIRED) 
 
 add_definitions("-D_DISABLE_EXTENDED_ALIGNED_STORAGE")
 
@@ -60,10 +61,10 @@ set(SOURCE_FILES
     SfMHelper.cpp
 )
 
-link_directories(${FreeImage_LIBRARY_DIR})
+link_directories(${PCL_LIBRARY_DIRS} ${FreeImage_LIBRARY_DIR})
 add_executable(ba_project main.cpp ${HEADER_FILES} ${SOURCE_FILES})
-target_link_libraries(ba_project ceres freeimage Eigen3::Eigen ${OpenCV_LIBS})
-target_include_directories(ba_project PUBLIC ${EIGEN3_INCLUDE_DIR} ${FreeImage_INCLUDE_DIR} ${Flann_INCLUDE_DIR} ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(ba_project ceres ${PCL_LIBRARIES} freeimage Eigen3::Eigen ${OpenCV_LIBS})
+target_include_directories(ba_project PUBLIC ${PCL_INCLUDE_DIRS} ${EIGEN3_INCLUDE_DIR} ${FreeImage_INCLUDE_DIR} ${Flann_INCLUDE_DIR} ${OpenCV_INCLUDE_DIRS})
 
 # On Windows copy dll to executable folder
 if(WIN32)

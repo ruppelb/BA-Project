@@ -215,9 +215,12 @@ int main() {
 		map = debugMap;
 	}
 	//DEBUG END
-	
+
+	cout << "PoseFrame0 " << map->getKeyFrames()[0]->getPose() << endl;
+
 	//after processing each frame call the GlobalBAOptimizer
-	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
+	//GlobalBAOptimizer optimizer = GlobalBAOptimizer();
+	GlobalBAOptimizerAngles optimizer = GlobalBAOptimizerAngles();
 	optimizer.optimizeCamerasAndMapPoints(map);
 
 	if (DEBUG_TOGGLE) {

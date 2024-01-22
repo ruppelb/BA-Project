@@ -6,8 +6,6 @@
 #include "SceneMap.h"
 
 
-#define MATRIX_ERROR 1
-
 template <typename T>
 static inline void RodToMatC(const Eigen::Matrix<T, 3, 1>& rotVec, Eigen::Matrix<T, 3, 3>* rotMat)
 {
@@ -25,6 +23,9 @@ static Vector3d MatToRod(const Eigen::Matrix3f rotMat)
 {
     Matrix3d drotMat = rotMat.cast<double>();
     double angle = acos((drotMat.trace() - 1.0) / 2.0);
+    if (angle == 0.0) {
+        return Vector3d::Zero();
+    }
     double a1 = drotMat.coeff(2, 1) - drotMat.coeff(1, 2);
     double a2 = drotMat.coeff(0, 2) - drotMat.coeff(2, 0);
     double a3 = drotMat.coeff(1, 0) - drotMat.coeff(0, 1);
@@ -71,25 +72,6 @@ struct ReprojectionError {
    Matrix3f cameraIntrinsics;
 };
 
-static VectorXd buildCamera(Frame* frame) {
-    // camera intrinsics handling in ReprojectionError.operator itself
-    VectorXd camera = VectorXd(6);
-
-    // camera[0,1,2] are the angle-axis rotation as a Rodrigues’ axis-angle vector
-    Matrix4f pose = frame->getPose();
-    Matrix3f rotm = pose.block(0, 0, 3, 3);
-    camera.block(0, 0, 3, 1) = MatToRod(rotm); //as a Rodrigues’ axis-angle vector
-    // camera[3,4,5] are the translation
-    camera.block(3, 0, 3, 1) = pose.block(0, 3, 3, 1).cast<double>();
-
-    //camera[6] = 1.0;
-    //camera[7] = 0.0;
-    //camera[8] = 0.0;
-
-    return camera;
-
-}
-
 //adapted from http://ceres-solver.org/nnls_tutorial.html#bundle-adjustment
 struct SnavelyReprojectionError {
     SnavelyReprojectionError(double observed_x, double observed_y, Matrix3f cameraIntrinsics)
@@ -99,6 +81,8 @@ struct SnavelyReprojectionError {
     bool operator()(const T* const camera,
         const T* const point,
         T* residuals) const {
+        //cout << "c \n" << Matrix<T, 6, 1>(camera) << endl;
+        //cout << "ci \n" << cameraIntrinsics << endl;
         T p[3];
         // camera[0,1,2] are the angle-axis rotation.
         ceres::AngleAxisRotatePoint(camera, point, p);
@@ -108,27 +92,16 @@ struct SnavelyReprojectionError {
         // Compute the center of distortion. The sign change comes from
         // the camera model that Noah Snavely's Bundler assumes, whereby
         // the camera coordinate system has a negative z axis.
-        T xp = -p[0] / p[2];
-        T yp = -p[1] / p[2];
+        T xp = p[0] / p[2];
+        T yp = p[1] / p[2];
 
-        // without optimizing any intrinsics the cost is around 1e+3 (same dimension as starting cost)
-        // without huberloss (just nullptr) is around 5e-12 again; but all values pose/rot values are too large
-        //
-        ////no distortion
-        T distortion = (T)1.0;
-        //// Apply second and fourth order radial distortion.
-        //const T& l1 = (T) cameraIntrinsics[1];
-        //const T& l2 = (T) cameraIntrinsics[2];
-        //T r2 = xp*xp + yp*yp;
-        //T distortion = 1.0 + r2 * (l1 + l2 * r2);
-        // 
-        //// Compute final projected point position with focal length and principal point
+        // Compute final projected point position with focal length and principal point
         const T& focalx = (T)cameraIntrinsics(0, 0);
         const T& focaly = (T)cameraIntrinsics(1, 1);
         const T& mx = (T)cameraIntrinsics(0, 2);
         const T& my = (T)cameraIntrinsics(1, 2);
-        T predicted_x = focalx * distortion * xp + mx;
-        T predicted_y = focaly * distortion * yp + my;
+        T predicted_x = focalx * xp + mx;
+        T predicted_y = focaly * yp + my;
 
         // The error is the difference between the predicted and observed position.
         residuals[0] = predicted_x - T(observed_x);
@@ -139,22 +112,15 @@ struct SnavelyReprojectionError {
     // Factory to hide the construction of the CostFunction object from
     // the client code.
     static ceres::CostFunction* Create(const Vector2f observedPos, const Matrix3f cameraIntrinsics) {
-        if (MATRIX_ERROR) {
-            return (new ceres::AutoDiffCostFunction<ReprojectionError, 4, 12, 3>(
-                new ReprojectionError(observedPos, cameraIntrinsics)));
-        }
-        else {
-            return (new ceres::AutoDiffCostFunction<SnavelyReprojectionError, 2, 6, 3>(
-                new SnavelyReprojectionError(observedPos.x(), observedPos.y(), cameraIntrinsics)
-            ));
-        }
+        return (new ceres::AutoDiffCostFunction<SnavelyReprojectionError, 2, 6, 3>(
+            new SnavelyReprojectionError(observedPos.x(), observedPos.y(), cameraIntrinsics)
+        ));
     }
 
     double observed_x;
     double observed_y;
     Matrix3f cameraIntrinsics;
 };
-
 
 
 struct PoseOnlyReprojectionError {
@@ -309,7 +275,7 @@ private:
     
     void configureSolver(ceres::Solver::Options& options) {
         // Ceres options.
-        options.trust_region_strategy_type = ceres::LEVENBERG_MARQUARDT;
+        options.trust_region_strategy_type = ceres::TrustRegionStrategyType::LEVENBERG_MARQUARDT;
         options.use_nonmonotonic_steps = false;
         options.linear_solver_type = ceres::DENSE_SCHUR; //DENSE_SCHUR advised; Ceres tutorial says that it is "well large for DENSE_QR anyways"
         options.minimizer_progress_to_stdout = 1;
@@ -342,7 +308,142 @@ private:
 
                     Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
 
-                    ceres::CostFunction* cost_function =
+                    ceres::CostFunction* cost_function = 
+                        ReprojectionError::Create(keypointPos, frame->getIntrinsics());
+
+                    // loss function (soft selection)
+                    auto loss_function = new ceres::HuberLoss(1.0);
+                    //expects double*; TODO investigate if it could improve performance by adding parameter blocks???
+                    problem.AddResidualBlock(cost_function,
+                        loss_function,
+                        optimizedExtr[i].data(),
+                        (optimizedPoints.find(mapPoint)->second).data());
+                }
+            }
+        }
+    }
+};
+
+/**
+ * GlobalBA optimizer with optimizing angles for the frame/camera-pose - using Ceres for optimization.
+ */
+class GlobalBAOptimizerAngles : public BAOptimizer {
+public:
+    GlobalBAOptimizerAngles() {}
+
+    void optimizeCamerasAndMapPoints(SceneMap* optimizedMap) {
+
+        // The initial estimate of Ts and Xs is given in the map
+        //SceneMap optimizedMap = initialMap;
+
+
+        // We optimize on all Cameras {rotation[3], translation[3]} and MapPoints {Vector3f}
+        //SceneMap incrementMap = SceneMap();
+
+        auto frames = optimizedMap->getKeyFrames();
+        auto points = optimizedMap->getMapPoints();
+
+        std::vector<Matrix<double, 6, 1>> optimizedExtr = std::vector<Matrix<double, 6, 1>>(frames.size());
+        std::map<MapPoint*, Vector3d> optimizedPoints;
+
+        // TODO optional filtering of correspondences (possibly partly done in the FeatureProcessor?)
+        // pruneCorrespondences(matches);
+
+        // Prepare BA constraints.
+        ceres::Problem problem;
+        prepareConstraints(frames, points, problem, optimizedExtr, optimizedPoints);
+
+        // Configure options for the solver.
+        ceres::Solver::Options options;
+        configureSolver(options);
+
+        cout << "Global BA with " << optimizedExtr.size() << " poses and " << optimizedPoints.size() << " map points." << endl;
+
+        for (int i = 0; i < m_nIterations; ++i) {
+            std::cout << "BA iteration " << i << " of " << m_nIterations << std::endl;
+            clock_t begin = clock();
+            // Run the solver (for one iteration).
+            ceres::Solver::Summary summary;
+            ceres::Solve(options, &problem, &summary);
+            std::cout << summary.BriefReport() << std::endl;
+            //std::cout << summary.FullReport() << std::endl;
+
+            // Update the current/optimizedSceneMap with all cameras and MapPoints from the incrementMap
+            // in GlobalBA this is done after the loop
+
+
+            clock_t end = clock();
+            double elapsedSecs = double(end - begin) / CLOCKS_PER_SEC;
+            std::cout << "BAOptimization iteration completed in " << elapsedSecs << " seconds." << std::endl;
+        }
+
+        // Store result from optimizedPoses and optimizedPoints to the optimized SceneMap
+        // for all mappoints from the original scenemap update thir position
+        for (int i = 0; i < points.size(); ++i) {
+            auto mappoint = points[i];
+
+            Vector3f optPointPos = optimizedPoints.find(mappoint)->second.cast<float>();
+            mappoint->setPosition(optPointPos);
+        }
+        // for all frames/cameras update their pose (assuming the same indexes in m_keyframes and optimizedPoses)
+        for (int i = 0; i < frames.size(); ++i) {
+            Matrix4f newExtr = Matrix4f::Identity();
+            newExtr.block(0, 0, 3, 3) = RodToMat(optimizedExtr[i].block(0, 0, 3, 1));
+            newExtr.block(0, 3, 3, 1) = optimizedExtr[i].block(3, 0, 3, 1).cast<float>();
+            frames.at(i)->setPose(newExtr.inverse());
+        }
+
+    }
+
+
+private:
+
+    void configureSolver(ceres::Solver::Options& options) {
+        // Ceres options.
+        options.trust_region_strategy_type = ceres::TrustRegionStrategyType::LEVENBERG_MARQUARDT;
+        options.use_nonmonotonic_steps = false;
+        options.linear_solver_type = ceres::DENSE_SCHUR; //DENSE_SCHUR advised; Ceres tutorial says that it is "well large for DENSE_QR anyways"
+        options.minimizer_progress_to_stdout = 1;
+        options.max_num_iterations = 300;
+        options.num_threads = 1;
+        //options.logging_type = ceres::SILENT;
+    }
+
+    void prepareConstraints(const std::vector<Frame*>& frames, const std::vector<MapPoint*>& points, ceres::Problem& problem, std::vector<Matrix<double, 6, 1>>& optimizedExtr, std::map<MapPoint*, Vector3d>& optimizedPoints) const {
+
+        for (int i = 0; i < points.size(); ++i) {
+            auto point = points[i];
+
+            Vector3d position = Vector3d(point->getPosition().cast<double>());
+
+            optimizedPoints.insert(std::make_pair(point, position));
+        }
+
+        for (int i = 0; i < frames.size(); ++i) {
+            auto frame = frames[i];
+            auto visibleMapPoints = frame->getMapPoints();
+
+            Matrix<double, 6, 1> camera = Matrix<double, 6, 1>::Identity();
+            // camera[0,1,2] are the angle-axis rotation as a Rodrigues’ axis-angle vector
+            Matrix4f pose = frame->getPose().inverse();
+            Matrix3f rotm = pose.block(0, 0, 3, 3);
+            Vector3d retmat = MatToRod(rotm);
+            camera.block(0, 0, 3, 1) = MatToRod(rotm); //as a Rodrigues’ axis-angle vector
+            // camera[3,4,5] are the translation
+            camera.block(3, 0, 3, 1) = pose.block(0, 3, 3, 1).cast<double>();
+            cout << camera << endl;
+
+            optimizedExtr[i] = camera;// frame->getPose().inverse().cast<double>().block(0, 0, 3, 4);
+
+            for (int j = 0; j < visibleMapPoints.size(); ++j) {
+                auto mapPoint = visibleMapPoints.at(j);
+
+                //only process mappoints that were properly associated with keypoints and skip outliers
+                if (mapPoint != nullptr && !frame->isOutlier(j)) {
+
+                    Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
+
+                    ceres::CostFunction* cost_function = 
                         SnavelyReprojectionError::Create(keypointPos, frame->getIntrinsics());
                     // loss function (soft selection)
                     auto loss_function = new ceres::HuberLoss(1.0);

@@ -197,6 +197,48 @@ protected:
     //        match.idx = -1;
     //    }
     //}
+    void removeOutlier(Frame* frame) {
+
+        int keypointCount = frame->getKeypointCount();
+        Matrix4f extr = frame->getPose().inverse();
+        Matrix3f intr = frame->getIntrinsics();
+
+        int numOutlier = 0;
+        int numInlier = 0;
+
+        for (int i = 0; i < keypointCount; i++) {
+            KeyPoint* keyPoint = frame->getKeypoint(i);
+            MapPoint* mapPoint = frame->getMapPoint(i);
+
+            if (mapPoint) {
+                //only process keypoints that have associated mappoints
+                float chiThresh = 5.991;
+                float sigmaFactor = 1.2;
+                float invSigmaP = 1.0 / pow(1.2, keyPoint->octave);
+
+                Vector2f keyPointPos;
+                keyPointPos << keyPoint->pt.x, keyPoint->pt.y;
+
+                Vector2f projPos = (intr * (extr * (mapPoint->getPosition().homogeneous())).hnormalized()).hnormalized();
+
+                float squaredDist = (projPos - keyPointPos).norm();
+                float chiSquare = squaredDist * invSigmaP;
+
+                if (chiSquare > chiThresh) {
+                    //mark keypoint as outlier for now and therefore exclude it from further optimizations
+                    frame->setOutlier(i);
+                    numOutlier++;
+                }
+                else {
+                    //mark keypoint as inlier and therefore include it in further optimizations
+                    frame->setInlier(i);
+                    numInlier++;
+                }
+            }
+        }
+
+        cout << "Set " << numOutlier << " outliers and " << numInlier << " inliers after Optimization" << endl;
+    }
 };
 
 
@@ -342,24 +384,24 @@ public:
 
         auto frames = optimizedMap->getKeyFrames();
         auto points = optimizedMap->getMapPoints();
-
-        std::vector<Matrix<double, 6, 1>> optimizedExtr = std::vector<Matrix<double, 6, 1>>(frames.size());
-        std::map<MapPoint*, Vector3d> optimizedPoints;
-
-        // TODO optional filtering of correspondences (possibly partly done in the FeatureProcessor?)
-        // pruneCorrespondences(matches);
-
-        // Prepare BA constraints.
-        ceres::Problem problem;
-        prepareConstraints(frames, points, problem, optimizedExtr, optimizedPoints);
-
-        // Configure options for the solver.
-        ceres::Solver::Options options;
-        configureSolver(options);
-
-        cout << "Global BA with " << optimizedExtr.size() << " poses and " << optimizedPoints.size() << " map points." << endl;
-
         for (int i = 0; i < m_nIterations; ++i) {
+
+            std::vector<Matrix<double, 6, 1>> optimizedExtr = std::vector<Matrix<double, 6, 1>>(frames.size());
+            std::map<MapPoint*, Vector3d> optimizedPoints;
+
+            // TODO optional filtering of correspondences (possibly partly done in the FeatureProcessor?)
+            // pruneCorrespondences(matches);
+
+            // Prepare BA constraints.
+            ceres::Problem problem;
+            prepareConstraints(frames, points, problem, optimizedExtr, optimizedPoints);
+
+            // Configure options for the solver.
+            ceres::Solver::Options options;
+            configureSolver(options);
+
+            std::cout << "Global BA with " << optimizedExtr.size() << " poses and " << optimizedPoints.size() << " map points." << endl;
+
             std::cout << "BA iteration " << i << " of " << m_nIterations << std::endl;
             clock_t begin = clock();
             // Run the solver (for one iteration).
@@ -375,24 +417,28 @@ public:
             clock_t end = clock();
             double elapsedSecs = double(end - begin) / CLOCKS_PER_SEC;
             std::cout << "BAOptimization iteration completed in " << elapsedSecs << " seconds." << std::endl;
-        }
 
-        // Store result from optimizedPoses and optimizedPoints to the optimized SceneMap
-        // for all mappoints from the original scenemap update thir position
-        for (int i = 0; i < points.size(); ++i) {
-            auto mappoint = points[i];
+            // Store result from optimizedPoses and optimizedPoints to the optimized SceneMap
+            // for all mappoints from the original scenemap update thir position
+            for (int i = 0; i < points.size(); ++i) {
+                auto mappoint = points[i];
 
-            Vector3f optPointPos = optimizedPoints.find(mappoint)->second.cast<float>();
-            mappoint->setPosition(optPointPos);
-        }
-        // for all frames/cameras update their pose (assuming the same indexes in m_keyframes and optimizedPoses)
-        for (int i = 0; i < frames.size(); ++i) {
-            Matrix4f newExtr = Matrix4f::Identity();
-            newExtr.block(0, 0, 3, 3) = RodToMat(optimizedExtr[i].block(0, 0, 3, 1));
-            newExtr.block(0, 3, 3, 1) = optimizedExtr[i].block(3, 0, 3, 1).cast<float>();
-            frames.at(i)->setPose(newExtr.inverse());
-        }
+                Vector3f optPointPos = optimizedPoints.find(mappoint)->second.cast<float>();
+                mappoint->setPosition(optPointPos);
+            }
+            // for all frames/cameras update their pose (assuming the same indexes in m_keyframes and optimizedPoses)
+            for (int i = 0; i < frames.size(); ++i) {
+                Matrix4f newExtr = Matrix4f::Identity();
+                newExtr.block(0, 0, 3, 3) = RodToMat(optimizedExtr[i].block(0, 0, 3, 1));
+                newExtr.block(0, 3, 3, 1) = optimizedExtr[i].block(3, 0, 3, 1).cast<float>();
+                frames.at(i)->setPose(newExtr.inverse());
+                //remove outlier from all frames
+                removeOutlier(frames.at(i));
+            }
 
+        }
+        // TODO remove cross-reference for outliers
+        // TODO remove mappoints with less than two observations
     }
 
 
@@ -431,7 +477,7 @@ private:
             camera.block(0, 0, 3, 1) = MatToRod(rotm); //as a Rodrigues’ axis-angle vector
             // camera[3,4,5] are the translation
             camera.block(3, 0, 3, 1) = pose.block(0, 3, 3, 1).cast<double>();
-            cout << camera << endl;
+            std::cout << camera << endl;
 
             optimizedExtr[i] = camera;// frame->getPose().inverse().cast<double>().block(0, 0, 3, 4);
 
@@ -454,6 +500,7 @@ private:
                         (optimizedPoints.find(mapPoint)->second).data());
                 }
             }
+
         }
     }
 };
@@ -538,48 +585,5 @@ private:
             }
         }
 
-    }
-
-    void removeOutlier(Frame* frame) {
-
-        int keypointCount = frame->getKeypointCount();
-        Matrix4f extr = frame->getPose().inverse();
-        Matrix3f intr = frame->getIntrinsics();
-
-        int numOutlier = 0;
-        int numInlier = 0;
-
-        for (int i = 0; i < keypointCount; i++) {
-            KeyPoint* keyPoint = frame->getKeypoint(i);
-            MapPoint* mapPoint = frame->getMapPoint(i);
-
-            if (mapPoint) {
-                //only process keypoints that have associated mappoints
-                float chiThresh = 5.991;
-                float sigmaFactor = 1.2;
-                float invSigmaP = 1.0 / pow(1.2, keyPoint->octave);
-
-                Vector2f keyPointPos;
-                keyPointPos << keyPoint->pt.x, keyPoint->pt.y;
-
-                Vector2f projPos = (intr * (extr * (mapPoint->getPosition().homogeneous())).hnormalized()).hnormalized();
-
-                float squaredDist = (projPos- keyPointPos).norm();
-                float chiSquare = squaredDist * invSigmaP;
-
-                if (chiSquare > chiThresh) {
-                    //mark keypoint as outlier for now and therefore exclude it from further optimizations
-                    frame->setOutlier(i);
-                    numOutlier++;
-                }
-                else {
-                    //mark keypoint as inlier and therefore include it in further optimizations
-                    frame->setInlier(i);
-                    numInlier++;
-                }
-            }
-        }
-
-        cout << "Set " << numOutlier << " outliers and " << numInlier << " inliers after Optimization" << endl;
     }
 };

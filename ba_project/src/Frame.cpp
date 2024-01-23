@@ -9,6 +9,11 @@ Frame::Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics,
 	m_outlier = std::vector<bool>(m_keypoints.size(), false);
 }
 
+Frame::Frame(Matrix4f pose)
+	:m_pose(pose),m_validPose(true)
+{
+}
+
 void Frame::setPose(Matrix4f pose)
 {
 	m_pose = pose;

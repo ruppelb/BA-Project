@@ -15,11 +15,12 @@
 #define DISPLAY_COLOR 0
 #define DISPLAY_DEPTH 0
 #define DISPLAY_MATCHES 0
-#define DEBUG_TOGGLE 1
+#define DEBUG_TOGGLE 0
 
 using namespace std;
 
 int main() {
+
 	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/");
 	std::string filenameBaseOut = std::string("mesh_");
 
@@ -45,11 +46,10 @@ int main() {
 	// the current map where all processed Keyframes and MapPoints should be stored
 	SceneMap* map = new SceneMap();
 	Initializer* initer = static_cast<Initializer*>(NULL);
-
-	SfMHelper* sfMHelper = new SfMHelper();
+	SfMHelper* sfMHelper = new SfMHelper(EstimationType::PNP);
 
 	int i = 0;
-	while (sensor.processNextFrame() && i < 0) {
+	while (sensor.processNextFrame() && i < 20) {
 
 		cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
 
@@ -128,7 +128,9 @@ int main() {
 			}
 		}
 
-		//TODO: set initial pose based on constant speed assumption
+		//Set initial pose based on constant speed assumption
+		currentFrame->setPose(sfMHelper->getPoseFromConstantSpeed(map));
+		
 
 		// Estimate pose of currentFrame
 		sfMHelper->estimatePose(currentFrame);
@@ -173,7 +175,7 @@ int main() {
 	// DEBUG testing with own synthetic data
 	std::vector<Point2f> p1 = std::vector<Point2f>(10);
 	std::vector<Point2f> p2 = std::vector<Point2f>(10);
-	cv::Mat& debugIntr = cv::Mat(3, 3, CV_64FC1);
+	cv::Mat debugIntr = cv::Mat(3, 3, CV_64FC1);
 	Eigen::Matrix3f debugIntrEigen = Matrix3f::Zero();
 	std::vector<cv::Point3f> gtmp3d{ {0, 0, 10},{1, 0, 10},{2, 0, 10}, {100, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
 	std::vector<cv::Point3f> mp3d{ {0, 0.3, 10},{1, 1, 10},{2.8, 0, 10}, {95, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
@@ -237,7 +239,7 @@ int main() {
 	}
 
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
-	SimpleMesh finalMesh = SimpleMesh(*map);
+	SimpleMesh finalMesh = SimpleMesh(map);
 	finalMesh.writeMesh(std::string("mesh.off"));
 	
 	

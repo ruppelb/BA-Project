@@ -15,6 +15,8 @@ class Frame {
 public:
 	Frame(cv::Mat color,cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp);
 
+	Frame(Matrix4f pose); 
+
 	void setPose(Matrix4f pose); 
 	void setColor(cv::Mat color);
 	void setDepth(cv::Mat depth);

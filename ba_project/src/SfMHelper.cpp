@@ -1,6 +1,6 @@
 #include "SfMHelper.h"
-
 #include <opencv2/core/eigen.hpp>
+#include <Eigen/Geometry>
 
 Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(std::vector<cv::Point3f>& objectPoints,
                                      std::vector<cv::Point2f>& imagePoints,
@@ -12,8 +12,6 @@ Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(std::vector<cv::Point3f>& object
     }
 
     std::cout << "Image Points: " << imagePoints.size() << "; Object Points: " << objectPoints.size() << " objectPoints." << std::endl;
-
-    //TODO: initialize rvec and tvec based on inital pose of the frame that is aqcuired by constant speed assumption
     
     //minimum of 6 points required
     if (imagePoints.size() >= 6) {
@@ -438,4 +436,85 @@ cv::Mat SfMHelper::getCVProjectionMatrix(Frame* frame){
     cv::eigen2cv(proj, res);
 
     return res;
+}
+
+Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map){
+    // Get the key frames from the map
+    std::vector<Frame*> frames = map->getKeyFrames();
+    int nbOfPoses = frames.size();
+    int nbOfPosesToUse = nbOfPoses < 5 ? nbOfPoses : 5;
+
+    // Ensure there are enough frames to compute the differences
+    if (nbOfPoses < 2) {
+        return Eigen::Matrix4f::Identity();
+    }
+
+    // Calculate differences between consecutive poses
+    std::vector<Eigen::Vector3f> translations;
+    std::vector<Eigen::Quaternionf> rotations;  
+    for (int i = 1; i < nbOfPosesToUse; ++i) {
+        Eigen::Matrix4f prevPose = frames[nbOfPoses - i - 1]->getPose();
+        Eigen::Matrix4f currentPose = frames[nbOfPoses - i]->getPose();
+
+        // Decompose matrices into translation and rotation
+        Eigen::Vector3f t1 = prevPose.block<3, 1>(0, 3);
+        Eigen::Matrix3f R1 = prevPose.block<3, 3>(0, 0);
+        Eigen::Vector3f t2 = currentPose.block<3, 1>(0, 3);
+        Eigen::Matrix3f R2 = currentPose.block<3, 3>(0, 0);
+
+        // Compute the translation difference
+        Eigen::Vector3f transDiff = t2 - t1;
+        translations.push_back(transDiff);
+
+        // Compute the rotation difference
+        Eigen::Matrix3f R_diff = R1.inverse() * R2;
+        Eigen::Quaternionf diffQ(R_diff);
+        rotations.push_back(diffQ);   
+    }
+
+    // Initialize average difference in pose (translation + rotation)
+    Eigen::Vector3f avgTranslation(0, 0, 0);
+    Eigen::Quaternionf avgQuaternion(0, 0, 0, 0);
+
+    // Add all rotations
+    for (const auto& q : rotations) {
+        // Convert rotation matrix to quaternion for better averaging of poses
+        avgQuaternion.x() += q.x();
+        avgQuaternion.y() += q.y();
+        avgQuaternion.z() += q.z();
+        avgQuaternion.w() += q.w();
+    }
+
+    // Add all translations
+    for (const auto& t : translations) {
+        avgTranslation += t;
+    }
+
+    int nbOfDifferences = rotations.size();
+    // Calculate average translation and rotation
+    avgTranslation /= nbOfDifferences;
+    avgQuaternion.coeffs() /= nbOfDifferences;
+    avgQuaternion.normalize();
+
+    // Convert average quaternion back to a rotation matrix
+    Eigen::Matrix3f avgRotation = avgQuaternion.toRotationMatrix();
+
+    // Construct the average difference matrix
+    Eigen::Matrix4f avgDiff = Eigen::Matrix4f::Identity();
+    avgDiff.block<3,3>(0, 0) = avgRotation;
+    avgDiff.block<3,1>(0, 3) = avgTranslation;
+
+    // Get last pose
+    Eigen::Matrix4f lastPose = frames.back()->getPose();
+
+    // calculate final rotation and translation
+    Eigen::Matrix3f predictedRotation = lastPose.block<3,3>(0, 0) * avgRotation;
+    Eigen::Vector3f predictedTranslation = lastPose.block<3,1>(0, 3) + avgTranslation;
+
+    // Construct the predicted next pose
+    Eigen::Matrix4f predictedNextPose;
+    predictedNextPose.block<3,3>(0, 0) = predictedRotation;
+    predictedNextPose.block<3,1>(0, 3) = predictedTranslation;
+
+    return predictedNextPose;
 }

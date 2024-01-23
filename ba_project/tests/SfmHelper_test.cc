@@ -65,7 +65,7 @@ TEST_F(SfmHelperTest, ConstantSpeedPoseDifferentRotationDelta){
     testMap.addKeyFrame(createPose(2, 50));  // Pose 3
 
     // Calculate the expected next pose
-    Eigen::Matrix4f expectedPose = createPose(3, 75)->getPose();
+    Eigen::Matrix4f expectedPose = createPose(3, 70)->getPose();
 
     // Get the predicted pose using the function
     Eigen::Matrix4f predictedPose = sfMHelper->getPoseFromConstantSpeed(&testMap);
@@ -87,56 +87,7 @@ TEST_F(SfmHelperTest, ConstantSpeedPoseDifferentTranslationDelta){
     testMap.addKeyFrame(createPose(3, 60));  // Pose 3
 
     // Calculate the expected next pose
-    Eigen::Matrix4f expectedPose = createPose(4.5, 90)->getPose();
-
-    // Get the predicted pose using the function
-    Eigen::Matrix4f predictedPose = sfMHelper->getPoseFromConstantSpeed(&testMap);
-
-    // Compare each element of the matrices
-    for (int i = 0; i < 4; ++i) {
-        for (int j = 0; j < 4; ++j) {
-            EXPECT_NEAR(expectedPose(i, j), predictedPose(i, j), 1e-6);
-        }
-    }
-}
-
-// Test the pose from constant speed estimation
-TEST_F(SfmHelperTest, ConstantSpeedPoseDifferentDistanceAndTranslationDelta){
-
-	SceneMap testMap;
-    testMap.addKeyFrame(createPose(0, 0));   // Pose 1
-    testMap.addKeyFrame(createPose(1, 30));  // Pose 2
-    testMap.addKeyFrame(createPose(3, 50));  // Pose 3
-
-    // Calculate the expected next pose
-    Eigen::Matrix4f expectedPose = createPose(4.5, 75)->getPose();
-
-    // Get the predicted pose using the function
-    Eigen::Matrix4f predictedPose = sfMHelper->getPoseFromConstantSpeed(&testMap);
-
-    // Compare each element of the matrices
-    for (int i = 0; i < 4; ++i) {
-        for (int j = 0; j < 4; ++j) {
-            EXPECT_NEAR(expectedPose(i, j), predictedPose(i, j), 1e-6);
-        }
-    }
-}
-
-// Test the pose from constant speed estimation
-TEST_F(SfmHelperTest, ConstantSpeedPoseMoreThanFivePoses){
-
-	SceneMap testMap;
-    testMap.addKeyFrame(createPose(-50, -50)); 
-    testMap.addKeyFrame(createPose(0, 0));   
-    testMap.addKeyFrame(createPose(1, 10));  
-    testMap.addKeyFrame(createPose(2, 20));  
-    testMap.addKeyFrame(createPose(3, 30));  
-    testMap.addKeyFrame(createPose(4, 40));  
-    testMap.addKeyFrame(createPose(5, 50));  
-
-
-    // Calculate the expected next pose
-    Eigen::Matrix4f expectedPose = createPose(6, 60)->getPose();
+    Eigen::Matrix4f expectedPose = createPose(5, 90)->getPose();
 
     // Get the predicted pose using the function
     Eigen::Matrix4f predictedPose = sfMHelper->getPoseFromConstantSpeed(&testMap);

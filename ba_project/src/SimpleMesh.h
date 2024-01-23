@@ -105,7 +105,7 @@ public:
 		pcl::PolygonMesh triangles;
 
 		// Set the maximum distance between connected points (maximum edge length)
-		gp3.setSearchRadius (0.025);
+		gp3.setSearchRadius (25);
 
 		// Set typical values for the parameters
 		gp3.setMu (2.5);
@@ -138,7 +138,7 @@ public:
 		for(auto& frame : map->getKeyFrames()){
 			// add camera pose and join with current mesh 
 			Matrix4f pose = frame->getPose();
-			SimpleMesh cameraMesh = camera(pose, 0.0001f, Vector4uc(255, 0, 0, 255));
+			SimpleMesh cameraMesh = camera(pose, 0.001f, Vector4uc(255, 0, 0, 255));
 			*this = joinMeshes(*this, cameraMesh);
 		}
 		

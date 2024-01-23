@@ -5,6 +5,7 @@
 #include <opencv2/opencv.hpp>
 #include <opencv2/calib3d.hpp>
 #include <vector>
+#include <map>
 
 
 enum EstimationType{PNP,BA};
@@ -35,7 +36,7 @@ public:
 private:
     EstimationType estimation;
 
-    Eigen::Matrix4f estimatePoseUsingPnP(std::vector<cv::Point3f>& objectPoints,
+    Eigen::Matrix4f estimatePoseUsingPnP(Frame* frame, std::map<int, int> pnp_to_frame_points, std::vector<cv::Point3f>& objectPoints,
                                               std::vector<cv::Point2f>& imagePoints,
                                               cv::Mat& cameraMatrix);
     void estimatePoseUsingBA(Frame* frame);

@@ -119,7 +119,7 @@ int main() {
 		// Iterate through all matches to find existing 3D points and add references to new frame
 		for (auto& match : matches) {
 			MapPoint* mapPoint = lastFrame->getMapPoint(match.queryIdx);
-			if (mapPoint) {
+			if (mapPoint && !lastFrame->isOutlier(match.queryIdx)) {
 				// Keypoint was already matched in previous frame, so 3D position exists
 				// Add frame as reference to mapPoint
 				mapPoint->addObservation(currentFrame, match.trainIdx);
@@ -138,7 +138,7 @@ int main() {
 		// After we set the pose for the new camera, we can triangulate points that were not recorded yet
 		for (auto& match : matches) {
 			MapPoint* mapPoint = lastFrame->getMapPoint(match.queryIdx);
-			if (!mapPoint) {
+			if (!mapPoint && !lastFrame->isOutlier(match.queryIdx)) {
 				// Match does not exist, so we need to create a new MapPoint and add it to both frames
 				// Triangulate new 3D point
 				if (!lastFrame->isOutlier(match.queryIdx) && !currentFrame->isOutlier(match.trainIdx)) {

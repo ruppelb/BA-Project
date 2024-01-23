@@ -22,6 +22,10 @@ public:
 
 	void addObservation(Frame* observingFrame, size_t index);
 
+	Vector3f getViewingDirection();
+
+	cv::Mat getDescriptor();
+
 	/*template <typename T>
 	friend std::ostream& operator << (std::ostream& outs, const MapPoint& mp)
 	{
@@ -36,7 +40,13 @@ public:
 		return m_referenceKeyframe;
 	}
 private:
+
+	void computeViewingDirection();
+
+	void computeDescriptor();
+
 	Vector3f m_worldPosition;
+	Vector3f m_viewingDirection;
 	std::map<Frame*, size_t> m_observingKeyframes; // the (value, size_t) should be the index in the mapPoint list for the (key as) keyFrame
 
 	Mat m_descriptor;

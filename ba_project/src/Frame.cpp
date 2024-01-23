@@ -128,6 +128,11 @@ cv::KeyPoint* Frame::getKeypoint(int index){
     return &m_keypoints[index];
 }
 
+cv::Mat Frame::getDescriptor(int index)
+{
+	return m_descriptors.row(index);
+}
+
 int Frame::getKeypointCount()
 {
 	return m_keypoints.size();

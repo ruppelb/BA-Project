@@ -38,6 +38,7 @@ public:
     cv::Mat getDescriptors();
 	vector<cv::KeyPoint> getKeypoints();
 	cv::KeyPoint* getKeypoint(int index);
+	cv::Mat getDescriptor(int index);
 	int getKeypointCount();
 	vector<cv::Point2f> getCorners();
 	bool isOutlier(int index);

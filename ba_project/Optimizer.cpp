@@ -107,7 +107,14 @@ void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap* optimizedMap) {
     // for all frames/cameras update their pose (assuming the same indexes in m_keyframes and optimizedPoses)
     for (int i = 0; i < frames.size(); ++i) {
         Matrix4f newExtr = Matrix4f::Identity();
-        newExtr.block(0, 0, 3, 4) = optimizedExtr[i].cast<float>();
+        Matrix3f rot = optimizedExtr[i].block(0, 0, 3, 3).cast<float>();
+
+        //make sure rotation is orthonormalized (https://math.stackexchange.com/questions/3292034/normalizing-a-quasi-rotation-matrix)
+        Matrix3f a = ((rot.transpose() - rot) / (1. + rot.trace()));
+        Matrix3f rotNormal = (Matrix3f::Identity() + a).inverse() * (Matrix3f::Identity() - a);
+
+        newExtr.block(0, 0, 3, 3) = rotNormal;
+        newExtr.block(0, 3, 3, 1) = optimizedExtr[i].block(0, 3, 3, 1).cast<float>();
         frames.at(i)->setPose(newExtr.inverse());
     }
 
@@ -202,9 +209,12 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap
         // for all frames/cameras update their pose (assuming the same indexes in m_keyframes and optimizedPoses)
         for (int i = 0; i < frames.size(); ++i) {
             Matrix4f newExtr = Matrix4f::Identity();
-            newExtr.block(0, 0, 3, 3) = RodToMat(optimizedExtr[i].block(0, 0, 3, 1));
+            Matrix<double, 3, 3> newRot;
+            ceres::AngleAxisToRotationMatrix(optimizedExtr[i].block(0, 0, 3, 1).data(), newRot.data());
+            newExtr.block(0, 0, 3, 3) = newRot.cast<float>();
             newExtr.block(0, 3, 3, 1) = optimizedExtr[i].block(3, 0, 3, 1).cast<float>();
             frames.at(i)->setPose(newExtr.inverse());
+
             //remove outlier from all frames
             removeOutlier(frames.at(i));
         }
@@ -227,16 +237,10 @@ void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<Frame*>& fram
         auto frame = frames[i];
         auto visibleMapPoints = frame->getMapPoints();
 
-        Matrix<double, 6, 1> camera = Matrix<double, 6, 1>::Identity();
-        // camera[0,1,2] are the angle-axis rotation as a Rodrigues’ axis-angle vector
         Matrix4f pose = frame->getPose().inverse();
-        Matrix3f rotm = pose.block(0, 0, 3, 3);
-        camera.block(0, 0, 3, 1) = MatToRod(rotm).cast<double>(); //as a Rodrigues’ axis-angle vector
-        // camera[3,4,5] are the translation
-        camera.block(3, 0, 3, 1) = pose.block(0, 3, 3, 1).cast<double>();
-        //std::cout << camera << endl;
-
-        optimizedExtr[i] = camera;
+        Matrix<double, 3, 3> rotmd = pose.block(0, 0, 3, 3).cast<double>();
+        ceres::RotationMatrixToAngleAxis(rotmd.data(), optimizedExtr[i].data());
+        optimizedExtr[i].block(3, 0, 3, 1) = pose.block(0, 3, 3, 1).cast<double>();
 
         for (int j = 0; j < visibleMapPoints.size(); ++j) {
             auto mapPoint = visibleMapPoints.at(j);
@@ -281,7 +285,7 @@ void MotionOnlyBAOptimizer::optimizeCameraPose(Frame* frame) {
 
         // Configure options for the solver.
         ceres::Solver::Options options;
-        configureSolver(options);
+        configureSolverMO(options);
 
         cout << "Motion only BA with " << problem.NumResidualBlocks() << " map points." << endl;
 
@@ -293,11 +297,28 @@ void MotionOnlyBAOptimizer::optimizeCameraPose(Frame* frame) {
 
         // Update the frame position with the optimized result
         Matrix4f newPose = Matrix4f::Identity();
-        newPose.block(0, 0, 3, 4) = optimizedExtr.cast<float>();
+
+        Matrix3f rot = optimizedExtr.block(0, 0, 3, 3).cast<float>();
+
+        //make sure rotation is orthonormalized (https://math.stackexchange.com/questions/3292034/normalizing-a-quasi-rotation-matrix)
+        Matrix3f a = ((rot.transpose() - rot) / (1. + rot.trace()));
+        Matrix3f rotNormal = (Matrix3f::Identity() + a).inverse() * (Matrix3f::Identity() - a);
+
+        newPose.block(0, 0, 3, 3) = rotNormal;
+        newPose.block(0, 3, 3, 1) = optimizedExtr.block(0, 3, 3, 1).cast<float>();
         frame->setPose(newPose.inverse());
 
         removeOutlier(frame);
     }    
+}
+void MotionOnlyBAOptimizer::configureSolverMO(ceres::Solver::Options& options)
+{
+    options.use_nonmonotonic_steps = false;
+    options.linear_solver_type = ceres::DENSE_SCHUR; //DENSE_SCHUR advised; Ceres tutorial says that it is "well large for DENSE_QR anyways"
+    options.minimizer_progress_to_stdout = 1;
+    options.max_num_iterations = 20;
+    options.num_threads = 4;
+    options.logging_type = ceres::SILENT;
 }
 void MotionOnlyBAOptimizer::prepareConstraints(Frame* frame, const std::vector<MapPoint*>& points, ceres::Problem& problem, Matrix<double, 3, 4>& optimizedExtr, std::map<MapPoint*, Vector3d>& optimizedPoints) const {
 
@@ -344,7 +365,7 @@ void MotionOnlyBAOptimizerAngles::optimizeCameraPose(Frame* frame) {
 
         // Configure options for the solver.
         ceres::Solver::Options options;
-        configureSolver(options);
+        configureSolverMO(options);
 
         cout << "Motion only BA with " << problem.NumResidualBlocks() << " map points." << endl;
 
@@ -356,25 +377,33 @@ void MotionOnlyBAOptimizerAngles::optimizeCameraPose(Frame* frame) {
 
         // Update the frame position with the optimized result
 
-        Matrix4f newPose = Matrix4f::Identity();
-        newPose.block(0, 0, 3, 3) = RodToMat(optimizedExtr.block(0, 0, 3, 1));
-        newPose.block(0, 3, 3, 1) = optimizedExtr.block(3, 0, 3, 1).cast<float>();
-        frame->setPose(newPose.inverse());
+        Matrix4f newExtr = Matrix4f::Identity();
+        Matrix<double, 3, 3> newRot;
+        ceres::AngleAxisToRotationMatrix(optimizedExtr.block(0, 0, 3, 1).data(), newRot.data());
+        newExtr.block(0, 0, 3, 3) = newRot.cast<float>();
+        newExtr.block(0, 3, 3, 1) = optimizedExtr.block(3, 0, 3, 1).cast<float>();
+        frame->setPose(newExtr.inverse());
 
         removeOutlier(frame);
     }
 }
-void MotionOnlyBAOptimizerAngles::prepareConstraints(Frame* frame, const std::vector<MapPoint*>& points, ceres::Problem& problem, Matrix<double, 6, 1>& optimizedExtr, std::map<MapPoint*, Vector3d>& optimizedPoints) const {
 
-    Matrix<double, 6, 1> camera = Matrix<double, 6, 1>::Identity();
-    // camera[0,1,2] are the angle-axis rotation as a Rodrigues’ axis-angle vector
+void MotionOnlyBAOptimizerAngles::configureSolverMO(ceres::Solver::Options& options)
+{
+    options.use_nonmonotonic_steps = false;
+    options.linear_solver_type = ceres::DENSE_SCHUR; //DENSE_SCHUR advised; Ceres tutorial says that it is "well large for DENSE_QR anyways"
+    options.minimizer_progress_to_stdout = 1;
+    options.max_num_iterations = 20;
+    options.num_threads = 4;
+    options.logging_type = ceres::SILENT;
+
+}
+void MotionOnlyBAOptimizerAngles::prepareConstraints(Frame* frame, const std::vector<MapPoint*>& points, ceres::Problem& problem, Matrix<double, 6, 1>& optimizedExtr, std::map<MapPoint*, Vector3d>& optimizedPoints) const {
+    
     Matrix4f pose = frame->getPose().inverse();
-    Matrix3f rotm = pose.block(0, 0, 3, 3);
-    camera.block(0, 0, 3, 1) = MatToRod(rotm).cast<double>(); //as a Rodrigues’ axis-angle vector
-    // camera[3,4,5] are the translation
-    camera.block(3, 0, 3, 1) = pose.block(0, 3, 3, 1).cast<double>();
-    //std::cout << camera << endl;
-    optimizedExtr = camera;
+    Matrix<double, 3, 3> rotmd = pose.block(0, 0, 3, 3).cast<double>();
+    ceres::RotationMatrixToAngleAxis(rotmd.data(), optimizedExtr.data());
+    optimizedExtr.block(3, 0, 3, 1) = pose.block(0, 3, 3, 1).cast<double>();
 
     for (int j = 0; j < points.size(); ++j) {
         auto mapPoint = points.at(j);

@@ -219,8 +219,8 @@ int main() {
 	cout << "PoseFrame0 \n" << map->getKeyFrames()[0]->getPose() << endl;
 
 	//after processing each frame call the GlobalBAOptimizer
-	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
-	//GlobalBAOptimizerAngles optimizer = GlobalBAOptimizerAngles();
+	//GlobalBAOptimizer optimizer = GlobalBAOptimizer();
+	GlobalBAOptimizerAngles optimizer = GlobalBAOptimizerAngles();
 	optimizer.optimizeCamerasAndMapPoints(map);
 
 	cout << "PoseFrame0 \n" << map->getKeyFrames()[0]->getPose() << endl;

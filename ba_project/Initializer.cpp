@@ -104,7 +104,7 @@ bool Initializer::initWithGTDepth(Frame* currentFrame, std::vector<DMatch> match
 
 	cout << "Initial Pose \n" << currentFrame->getPose() << endl;
 	//optimize pose with motion only BA
-	MotionOnlyBAOptimizer optimizer = MotionOnlyBAOptimizer();
+	MotionOnlyBAOptimizerAngles optimizer = MotionOnlyBAOptimizerAngles();
 	optimizer.setNbOfIterations(4);
 	optimizer.optimizeCameraPose(currentFrame);
 	cout << "Optimized Pose \n" << currentFrame->getPose() << endl;
@@ -193,7 +193,7 @@ void Initializer::initMap(Frame* currentFrame, std::vector<DMatch> matches)
 	}
 
 	//Global BA
-	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
+	GlobalBAOptimizerAngles optimizer = GlobalBAOptimizerAngles();
 	optimizer.optimizeCamerasAndMapPoints(m_sceneMap);
 
 	cout << "Optimized Pose: \n" << currentFrame->getPose() << endl;

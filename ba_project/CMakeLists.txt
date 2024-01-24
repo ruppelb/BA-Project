@@ -58,6 +58,7 @@ set(SOURCE_FILES
     SceneMap.cpp
     Initializer.cpp
     SfMHelper.cpp
+    Optimizer.cpp
 )
 
 link_directories(${FreeImage_LIBRARY_DIR})

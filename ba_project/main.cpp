@@ -15,7 +15,7 @@
 #define DISPLAY_COLOR 0
 #define DISPLAY_DEPTH 0
 #define DISPLAY_MATCHES 0
-#define DEBUG_TOGGLE 1
+#define DEBUG_TOGGLE 0
 
 using namespace std;
 
@@ -49,7 +49,7 @@ int main() {
 	SfMHelper* sfMHelper = new SfMHelper();
 
 	int i = 0;
-	while (sensor.processNextFrame() && i < 0) {
+	while (sensor.processNextFrame() && i < 100) {
 
 		cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
 
@@ -216,16 +216,23 @@ int main() {
 	}
 	//DEBUG END
 
-	cout << "PoseFrame0 " << map->getKeyFrames()[0]->getPose() << endl;
+	cout << "PoseFrame0 \n" << map->getKeyFrames()[0]->getPose() << endl;
 
 	//after processing each frame call the GlobalBAOptimizer
-	//GlobalBAOptimizer optimizer = GlobalBAOptimizer();
-	GlobalBAOptimizerAngles optimizer = GlobalBAOptimizerAngles();
+	GlobalBAOptimizer optimizer = GlobalBAOptimizer();
+	//GlobalBAOptimizerAngles optimizer = GlobalBAOptimizerAngles();
 	optimizer.optimizeCamerasAndMapPoints(map);
 
+	cout << "PoseFrame0 \n" << map->getKeyFrames()[0]->getPose() << endl;
+	cout << "PoseFrame1 \n" << map->getKeyFrames()[1]->getPose() << endl;
+	Matrix4f relPose = map->getKeyFrames()[0]->getPose().inverse() * map->getKeyFrames()[1]->getPose();
+	Matrix4f gtRelPose = map->getKeyFrames()[0]->getGTPose().inverse() * map->getKeyFrames()[1]->getGTPose();
+	cout << "Relative Pose \n" << relPose << endl;
+	cout << "Relative GT Pose \n" << gtRelPose << endl;
+
 	if (DEBUG_TOGGLE) {
-		cout << "PoseFrame0 " << map->getKeyFrames()[0]->getPose() << endl;
-		cout << "PoseFrame1 " << map->getKeyFrames()[1]->getPose() << endl;
+		cout << "PoseFrame0 \n" << map->getKeyFrames()[0]->getPose() << endl;
+		cout << "PoseFrame1 \n" << map->getKeyFrames()[1]->getPose() << endl;
 		Matrix4f relPose = debugFrame1->getPose().inverse() * debugFrame2->getPose();
 		cout << "Relative Pose \n" << relPose << endl;
 		cout << "Relative GT Pose \n" << poseBetweenCameras << endl;

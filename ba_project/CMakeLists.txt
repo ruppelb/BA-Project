@@ -59,6 +59,7 @@ set(SOURCE_FILES
     src/SceneMap.cpp
     src/Initializer.cpp
     src/SfMHelper.cpp
+    src/Optimizer.cpp
 )
 link_directories(${PCL_LIBRARY_DIRS} ${FreeImage_LIBRARY_DIR})
 add_executable(ba_project src/main.cpp ${HEADER_FILES} ${SOURCE_FILES})

@@ -23,6 +23,7 @@ enable_testing()
 file(GLOB_RECURSE TEST_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/main.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/SfmHelper_test.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/SimpleMesh_test.cc"
     # header don't need to be included but this might be necessary for some IDEs
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h"
 )
@@ -34,6 +35,12 @@ set(TEST_SOURCE_FILES
     src/SceneMap.cpp
     src/Initializer.cpp
     src/SfMHelper.cpp
+    src/Optimizer.cpp 
+    src/Optimizer.h
+    src/SimpleMesh.h
+    src/VirtualSensor.h
+    src/FreeImageHelper.h
+    src/FreeImageHelper.cpp
     # Add other source files that define the functions/classes used in tests
 )
 
@@ -45,6 +52,5 @@ add_executable(
 
 target_link_libraries(AllTests gtest gmock gtest_main ceres ${PCL_LIBRARIES} freeimage Eigen3::Eigen ${OpenCV_LIBS})
 target_include_directories(AllTests PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/libs PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${PCL_INCLUDE_DIRS} ${EIGEN3_INCLUDE_DIR} ${FreeImage_INCLUDE_DIR} ${Flann_INCLUDE_DIR} ${OpenCV_INCLUDE_DIRS})
-
 
 include(GoogleTest)

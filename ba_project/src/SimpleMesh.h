@@ -9,6 +9,7 @@
 #include <pcl/surface/gp3.h>
 #include "Eigen.h"
 #include "SceneMap.h"
+#include <pcl/surface/poisson.h>
 
 struct Vertex {
 	EIGEN_MAKE_ALIGNED_OPERATOR_NEW
@@ -33,7 +34,32 @@ struct Triangle {
 
 class SimpleMesh {
 public:
-	SimpleMesh() {}
+
+void addMockPointsForCube() {
+    // Define the 8 vertices of a cube
+    std::vector<Eigen::Vector4f> cubeVertices;
+    cubeVertices.push_back(Eigen::Vector4f(0.0f, 0.0f, 0.0f, 1.0f));  // Vertex 0
+    cubeVertices.push_back(Eigen::Vector4f(1.0f, 0.0f, 0.0f, 1.0f));  // Vertex 1
+    cubeVertices.push_back(Eigen::Vector4f(1.0f, 1.0f, 0.0f, 1.0f));  // Vertex 2
+    cubeVertices.push_back(Eigen::Vector4f(0.0f, 1.0f, 0.0f, 1.0f));  // Vertex 3
+    cubeVertices.push_back(Eigen::Vector4f(0.0f, 0.0f, 1.0f, 1.0f));  // Vertex 4
+    cubeVertices.push_back(Eigen::Vector4f(1.0f, 0.0f, 1.0f, 1.0f));  // Vertex 5
+    cubeVertices.push_back(Eigen::Vector4f(1.0f, 1.0f, 1.0f, 1.0f));  // Vertex 6
+    cubeVertices.push_back(Eigen::Vector4f(0.0f, 1.0f, 1.0f, 1.0f));  // Vertex 7
+
+    for (const auto& vert : cubeVertices) {
+        Vertex v;
+        v.position = vert;
+        v.color = Vector4uc(255, 255, 255, 255); // White color for simplicity
+        m_vertices.push_back(v);
+    }
+}
+
+	SimpleMesh() {
+		addMockPointsForCube();
+		createMeshFromGreedyProjectionTriangulation(); // Now create the mesh from these mock points
+		writeMesh(std::string("mesh.off")); 
+	}	
 
 	Vector4uc getColorForMapPoint(MapPoint* mapPoint) {
 		Frame* frame = mapPoint->getReferenceFrame(); 
@@ -56,23 +82,7 @@ public:
 		}
 	}
 
-
-	SimpleMesh(SceneMap* map,float edgeThreshold = 0.01f) {
-		vector<MapPoint*> map_points = map->getMapPoints();
-		int map_size = map_points.size();
-		m_vertices.resize(map_size);
-		// add vertices
-		for(int idx=0; idx<map_size; ++idx){
-			Vector3f position = map_points[idx]->getPosition();
-			// filter outliers
-			if(abs(position.x()) < 1 && abs(position.y()) < 1 && abs(position.z()) < 1) {
-				// scale up to fit with camera sizes
-				m_vertices[idx].position = Vector4f(position.x() * 1000, position.y() * 1000, position.z() * 1000, 1.0f); 
-				// get color from related frame
-				m_vertices[idx].color = getColorForMapPoint(map_points[idx]);
-			}
-		}
-
+	void createMeshFromGreedyProjectionTriangulation(){
 		// add triangles using poisson surface reconstrunction
 		// approach adapted from here: https://pcl.readthedocs.io/projects/tutorials/en/latest/greedy_projection.html
 		pcl::PointCloud<pcl::PointXYZ>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZ>);
@@ -128,12 +138,96 @@ public:
 			if (polygon.vertices.size() >= 3) {
 				// Add each face to the SimpleMesh
 				// check if vertices are valid
-				if(isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], edgeThreshold)){
+				if(isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], 4.0f)){
 					this->addFace(polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]);
 				}
 			}
 		}
+	}
 
+
+	void createMeshFromPoisson(){
+		// add triangles using poisson surface reconstrunction
+		// approach adapted from here: https://pcl.readthedocs.io/projects/tutorials/en/latest/greedy_projection.html
+		pcl::PointCloud<pcl::PointXYZ>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZ>);
+
+		// Convert your map points to pcl::PointXYZ format
+		for (const auto& vertex : m_vertices) {
+			cloud->push_back(pcl::PointXYZ(vertex.position.x(), vertex.position.y(), vertex.position.z()));
+		}
+
+		// Normal estimation*
+		pcl::NormalEstimation<pcl::PointXYZ, pcl::Normal> n;
+		pcl::PointCloud<pcl::Normal>::Ptr normals (new pcl::PointCloud<pcl::Normal>);
+		pcl::search::KdTree<pcl::PointXYZ>::Ptr tree (new pcl::search::KdTree<pcl::PointXYZ>);
+		tree->setInputCloud (cloud);
+		n.setInputCloud (cloud);
+		n.setSearchMethod (tree);
+		n.setKSearch (20);
+		n.compute (*normals);
+
+		// Concatenate the XYZ and normal fields*
+		pcl::PointCloud<pcl::PointNormal>::Ptr cloud_with_normals (new pcl::PointCloud<pcl::PointNormal>);
+		pcl::concatenateFields (*cloud, *normals, *cloud_with_normals);
+
+		pcl::Poisson<pcl::PointNormal> poisson;
+		poisson.setDepth(9); // You can adjust this parameter
+		pcl::PolygonMesh triangles;
+
+		// Set the input cloud
+		poisson.setInputCloud(cloud_with_normals);
+
+		// Perform reconstruction
+		poisson.reconstruct(triangles);
+		
+
+		// print size of polygon 
+		std::cout << "Number of polygons: " << triangles.polygons.size() << std::endl;
+		// Iterate over each polygon in the PCL mesh
+		for (const auto& polygon : triangles.polygons) {
+			
+			if (polygon.vertices.size() >= 3) {
+				// Add each face to the SimpleMesh
+				// check if vertices are valid
+				if(isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], 4.0f)){
+					this->addFace(polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]);
+				}
+			}
+		}
+	}
+
+
+	SimpleMesh(SceneMap* map,float edgeThreshold = 1.0f) {
+		vector<MapPoint*> map_points = map->getMapPoints();
+		int map_size = map_points.size();
+		m_vertices.resize(map_size);
+		// add vertices
+		for(int idx=0; idx<map_size; ++idx){
+			Vector3f position = map_points[idx]->getPosition();
+			// go through map of all observing frames for the map point and check if they are outliers
+			bool isOutlier = false;
+			for(auto& pair : *(map_points[idx]->getObservingKeyframes())){
+				Frame* frame = pair.first;
+				size_t indexInFrame = pair.second;
+				if (frame->isOutlier(indexInFrame)) {
+					isOutlier = true;
+					break;
+				}
+			}
+			
+			// check if outlier and positions for x, y, z smaller than 1 
+			if(!isOutlier){
+				// scale up to fit with camera sizes
+				m_vertices[idx].position = Vector4f(position.x(), position.y(), position.z(), 1.0f); 
+				// get color from related frame
+				m_vertices[idx].color = getColorForMapPoint(map_points[idx]);
+			}
+		}
+
+		createMeshFromGreedyProjectionTriangulation();
+
+
+		/*
 		// add camera poses 
 		for(auto& frame : map->getKeyFrames()){
 			// add camera pose and join with current mesh 
@@ -141,7 +235,7 @@ public:
 			SimpleMesh cameraMesh = camera(pose, 0.001f, Vector4uc(255, 0, 0, 255));
 			*this = joinMeshes(*this, cameraMesh);
 		}
-		
+		*/
 	}
 
 	/**

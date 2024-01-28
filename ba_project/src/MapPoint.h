@@ -39,6 +39,11 @@ public:
 	Frame* getReferenceFrame() {
 		return m_referenceKeyframe;
 	}
+
+	std::map<Frame*, size_t> *getObservingKeyframes() {
+		return &m_observingKeyframes;
+	}
+	
 private:
 
 	void computeViewingDirection();

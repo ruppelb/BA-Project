@@ -1,8 +1,8 @@
 #include "SfMHelper.h"
 
-#include <opencv2/core/eigen.hpp>
+using namespace cv;
 
-Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(std::vector<cv::Point3f>& objectPoints,
+Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(Frame* frame, std::map<int, int> pnp_to_frame_points, std::vector<cv::Point3f>& objectPoints,
                                      std::vector<cv::Point2f>& imagePoints,
                                      cv::Mat& cameraMatrix) {
     Eigen::Matrix4f eigenMatrix = Matrix4f::Identity();
@@ -12,8 +12,6 @@ Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(std::vector<cv::Point3f>& object
     }
 
     std::cout << "Image Points: " << imagePoints.size() << "; Object Points: " << objectPoints.size() << " objectPoints." << std::endl;
-
-    //TODO: initialize rvec and tvec based on inital pose of the frame that is aqcuired by constant speed assumption
     
     //minimum of 6 points required
     if (imagePoints.size() >= 6) {
@@ -22,7 +20,16 @@ Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(std::vector<cv::Point3f>& object
         cv::Mat rvec, tvec;
 
         //TODO: Mark outliers accordingly
-        bool success = cv::solvePnPRansac(objectPoints, imagePoints, cameraMatrix, distCoeffs, rvec, tvec);
+        std::vector<int> inliers;
+        bool success = cv::solvePnPRansac(objectPoints, imagePoints, cameraMatrix, distCoeffs, rvec, tvec, inliers=inliers);
+
+        for(int i = 0; i < inliers.size(); i++) {
+            if(inliers[i] == 0) {
+                // convert index from pnp to frame
+                int frame_index = pnp_to_frame_points[i];
+                frame->setOutlier(frame_index);
+            }
+        }
 
         if (success) {
             cv::Mat rotationMatrix;
@@ -78,21 +85,27 @@ void SfMHelper::estimatePose(Frame* frame) {
                 std::vector<cv::Point3f> objectPoints;
                 std::vector<cv::Point2f> imagePoints;
 
-                for (auto& mapPoint : frame->getMapPoints()) {
-                    if (mapPoint) {
-                        Eigen::Vector3f objectPointEigen = mapPoint->getPosition();
+                // loop through all map points in frame by index, add them to object points and image points if not an outlier, otherwise skip, make sure to adjust index accordingly
+                std::map<int, int> pnp_to_frame_points;
+                // get map points from frame 
+
+                int pnp_index = 0;
+                for (int i = 0; i < frame->getKeypointCount(); i++) {
+                    if (!frame->isOutlier(i) && frame->getMapPoint(i)) {
+                        pnp_to_frame_points[pnp_index] = i;
+                        pnp_index++;
+                        Eigen::Vector3f objectPointEigen = frame->getMapPoint(i)->getPosition();
                         cv::Point3f objectPointCV(objectPointEigen.x(), objectPointEigen.y(), objectPointEigen.z());
                         objectPoints.push_back(objectPointCV);
 
-                        Eigen::Vector2f imagePointEigen = mapPoint->getCorresponding2DKeyPointPosition(frame);
+                        Eigen::Vector2f imagePointEigen = frame->getMapPoint(i)->getCorresponding2DKeyPointPosition(frame);
                         cv::Point2f imagePointCV(imagePointEigen.x(), imagePointEigen.y());
                         imagePoints.push_back(imagePointCV);
                     }
                 }
-
                 cv::Mat cvintrinsics;
                 cv::eigen2cv(frame->getIntrinsics(), cvintrinsics);
-                frame->setPose(estimatePoseUsingPnP(objectPoints, imagePoints, cvintrinsics));
+                frame->setPose(estimatePoseUsingPnP(frame, pnp_to_frame_points, objectPoints, imagePoints, cvintrinsics));
             }
             break;
         case BA:
@@ -596,4 +609,85 @@ cv::Mat SfMHelper::getCVProjectionMatrix(Frame* frame){
     cv::eigen2cv(proj, res);
 
     return res;
+}
+
+Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map){
+    // Get the key frames from the map
+    std::vector<Frame*> frames = map->getKeyFrames();
+    int nbOfPoses = frames.size();
+    int nbOfPosesToUse = 1;
+
+    // Ensure there are enough frames to compute the differences
+    if (nbOfPoses < 2) {
+        return Eigen::Matrix4f::Identity();
+    }
+
+    // Calculate differences between consecutive poses
+    std::vector<Eigen::Vector3f> translations;
+    std::vector<Eigen::Quaternionf> rotations;  
+    for (int i = 1; i <= nbOfPosesToUse; ++i) {
+        Eigen::Matrix4f prevPose = frames[nbOfPoses - i - 1]->getPose();
+        Eigen::Matrix4f currentPose = frames[nbOfPoses - i]->getPose();
+
+        // Decompose matrices into translation and rotation
+        Eigen::Vector3f t1 = prevPose.block<3, 1>(0, 3);
+        Eigen::Matrix3f R1 = prevPose.block<3, 3>(0, 0);
+        Eigen::Vector3f t2 = currentPose.block<3, 1>(0, 3);
+        Eigen::Matrix3f R2 = currentPose.block<3, 3>(0, 0);
+
+        // Compute the translation difference
+        Eigen::Vector3f transDiff = t2 - t1;
+        translations.push_back(transDiff);
+
+        // Compute the rotation difference
+        Eigen::Matrix3f R_diff = R1.inverse() * R2;
+        Eigen::Quaternionf diffQ(R_diff);
+        rotations.push_back(diffQ);   
+    }
+
+    // Initialize average difference in pose (translation + rotation)
+    Eigen::Vector3f avgTranslation(0, 0, 0);
+    Eigen::Quaternionf avgQuaternion(0, 0, 0, 0);
+
+    // Add all rotations
+    for (const auto& q : rotations) {
+        // Convert rotation matrix to quaternion for better averaging of poses
+        avgQuaternion.x() += q.x();
+        avgQuaternion.y() += q.y();
+        avgQuaternion.z() += q.z();
+        avgQuaternion.w() += q.w();
+    }
+
+    // Add all translations
+    for (const auto& t : translations) {
+        avgTranslation += t;
+    }
+
+    int nbOfDifferences = rotations.size();
+    // Calculate average translation and rotation
+    avgTranslation /= nbOfDifferences;
+    avgQuaternion.coeffs() /= nbOfDifferences;
+    avgQuaternion.normalize();
+
+    // Convert average quaternion back to a rotation matrix
+    Eigen::Matrix3f avgRotation = avgQuaternion.toRotationMatrix();
+
+    // Construct the average difference matrix
+    Eigen::Matrix4f avgDiff = Eigen::Matrix4f::Identity();
+    avgDiff.block<3,3>(0, 0) = avgRotation;
+    avgDiff.block<3,1>(0, 3) = avgTranslation;
+
+    // Get last pose
+    Eigen::Matrix4f lastPose = frames.back()->getPose();
+
+    // calculate final rotation and translation
+    Eigen::Matrix3f predictedRotation = lastPose.block<3,3>(0, 0) * avgRotation;
+    Eigen::Vector3f predictedTranslation = lastPose.block<3,1>(0, 3) + avgTranslation;
+
+    // Construct the predicted next pose
+    Eigen::Matrix4f predictedNextPose;
+    predictedNextPose.block<3,3>(0, 0) = predictedRotation;
+    predictedNextPose.block<3,1>(0, 3) = predictedTranslation;
+
+    return predictedNextPose;
 }

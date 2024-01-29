@@ -6,7 +6,8 @@
 #include <string>
 #include <algorithm>
 #include <limits>
-
+#include <iostream>
+#include <cstring>
 #include <FreeImage.h>
 
 #ifndef MINF

@@ -8,7 +8,6 @@
 class Frame;
 
 using namespace std;
-using namespace cv;
 
 class MapPoint {
 public:
@@ -55,12 +54,21 @@ public:
 	std::string toString() {
 		return std::string("[" + std::to_string(m_worldPosition.x()) + ", " + std::to_string(m_worldPosition.y()) + ", " + std::to_string(m_worldPosition.z()) + "]");
 	}
+
+	Frame* getReferenceFrame() {
+		return m_referenceKeyframe;
+	}
+
+	std::map<Frame*, size_t> *getObservingKeyframes() {
+		return &m_observingKeyframes;
+	}
+	
 private:
 
 	Vector3f m_worldPosition;
 	Vector3f m_viewingDirection;
 	std::map<Frame*, size_t> m_observingKeyframes; // the (value, size_t) should be the index in the mapPoint list for the (key as) keyFrame
 
-	Mat m_descriptor;
+	cv::Mat m_descriptor;
 	Frame* m_referenceKeyframe;
 };

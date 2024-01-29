@@ -3,13 +3,13 @@
 #include <vector>
 #include <iostream>
 #include "Eigen.h"
-#include "opencv2/core.hpp"
 #include "FeatureProcessor.h"
-
 #include "MapPoint.h"
+#include "opencv2/core.hpp"
+#include <opencv2/core/eigen.hpp>
+
 
 using namespace std;
-using namespace cv;
 
 class Frame {
 public:
@@ -52,12 +52,12 @@ public:
 
 private:
 	//gt attributes
-	Mat m_color;
-	Mat m_depth;
+	cv::Mat m_color;
+	cv::Mat m_depth;
 	Matrix3f m_intrinsics;
 	Matrix4f m_gtPose;
 
-	Mat m_descriptors;
+	cv::Mat m_descriptors;
 	// indexes from keypoint and mapPoints should be connected
 	vector<cv::KeyPoint> m_keypoints;
 	vector<MapPoint*> m_mapPoints;

@@ -1,8 +1,8 @@
 #include "FeatureProcessor.h"
 #include "Frame.h"
 
-using namespace cv;
 using namespace std;
+using namespace cv;
 
 bool FeatureProcessor::init(FeatureType type, bool drawMatches, bool drawFeatures)
 {
@@ -32,15 +32,15 @@ void FeatureProcessor::preprocessFrame(Frame* frame) {
 	frame->setColor(cvt - meanIntensity);
 }
 
-vector<DMatch> FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2)
+vector<cv::DMatch> FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2)
 {
 	//We don't have descriptors for corner methods yet, so skip corners for now
 	if (m_featureType == HarrisCorner || m_featureType == ShiTomasi) {
-		return vector<DMatch>();
+		return vector<cv::DMatch>();
 	}
 	else {
-		Ptr<DescriptorMatcher> matcher = DescriptorMatcher::create(DescriptorMatcher::FLANNBASED);
-		std::vector< std::vector<DMatch> > knn_matches;
+		cv::Ptr<cv::DescriptorMatcher> matcher = cv::DescriptorMatcher::create(cv::DescriptorMatcher::FLANNBASED);
+		std::vector< std::vector<cv::DMatch> > knn_matches;
 		matcher->knnMatch(frame1->getDescriptors(), frame2->getDescriptors(), knn_matches, 2);
 		//-- Filter matches using the Lowe's ratio test
 		std::vector<DMatch> good_matches;

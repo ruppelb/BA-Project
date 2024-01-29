@@ -1,8 +1,5 @@
 #include "FreeImageHelper.h"
 
-#include <iostream>
-#include <cstring>
-
 //#pragma comment(lib, "FreeImage.lib")
 
 FreeImage::FreeImage() : w(0), h(0), nChannels(0), data(nullptr)

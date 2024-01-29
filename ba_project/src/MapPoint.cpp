@@ -2,6 +2,8 @@
 
 #include "Frame.h"
 
+using namespace cv;
+
 MapPoint::MapPoint(Vector3f worldPosition, Frame* observingFrame, size_t indexInFrame)
 	:m_referenceKeyframe(observingFrame),m_worldPosition(worldPosition)
 {

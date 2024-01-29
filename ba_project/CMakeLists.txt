@@ -93,4 +93,4 @@ if(WIN32)
 endif(WIN32)
 
 list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
-include(googletest)
+#include(googletest)

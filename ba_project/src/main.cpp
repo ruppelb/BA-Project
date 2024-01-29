@@ -1,16 +1,16 @@
 #include <iostream>
 #include <fstream>
-#include <opencv2/opencv.hpp>
-
 #include "Eigen.h"
 #include "VirtualSensor.h"
 #include "SimpleMesh.h"
 #include "PointCloud.h"
-#include "FeatureProcessor.h"
+
 #include "Optimizer.h"
 #include "Initializer.h"
-#include <opencv2/calib3d.hpp>
 #include "SfMHelper.h"
+#include "FeatureProcessor.h"
+#include <opencv2/opencv.hpp>
+
 
 #define DISPLAY_COLOR 0
 #define DISPLAY_DEPTH 0
@@ -18,9 +18,10 @@
 #define DEBUG_TOGGLE 0
 
 using namespace std;
+using namespace cv;
 
 int main() {
-	std::string filenameIn = std::string("../../../Data/rgbd_dataset_freiburg1_xyz/");
+	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/");
 	std::string filenameBaseOut = std::string("mesh_");
 
 	// Load video

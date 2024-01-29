@@ -1,6 +1,6 @@
 #include "SfMHelper.h"
-#include <opencv2/core/eigen.hpp>
-#include <Eigen/Geometry>
+
+using namespace cv;
 
 Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(Frame* frame, std::map<int, int> pnp_to_frame_points, std::vector<cv::Point3f>& objectPoints,
                                      std::vector<cv::Point2f>& imagePoints,

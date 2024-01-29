@@ -5,8 +5,6 @@
 
 #include "Eigen.h"
 
-//#include <Windows.h>
-
 #include <pcl/point_types.h>
 #include <pcl/io/pcd_io.h>
 #include <pcl/search/kdtree.h>
@@ -183,15 +181,15 @@ void addMockPointsForCube() {
 
 		// TODO fails, vector out of bounds
 		//createMeshFromGreedyProjectionTriangulation();
-		//createMeshFromPoisson();
+		createMeshFromPoisson();
 
-		/*// add camera poses
-		for(auto& frame : map->getKeyFrames()){
-			// add camera pose and join with current mesh
-			Matrix4f pose = frame->getPose();
-			SimpleMesh cameraMesh = camera(pose, 0.001f, Vector4uc(255, 0, 0, 255));
-			*this = joinMeshes(*this, cameraMesh);
-		}*/
+		// add camera poses
+		//for(auto& frame : map->getKeyFrames()){
+		//	// add camera pose and join with current mesh
+		//	Matrix4f pose = frame->getPose();
+		//	SimpleMesh cameraMesh = camera(pose, 0.001f, Vector4uc(255, 0, 0, 255));
+		//	*this = joinMeshes(*this, cameraMesh);
+		//}
 
 	}
 
@@ -318,16 +316,18 @@ void addMockPointsForCube() {
 		// print size of polygon 
 		std::cout << "Number of polygons: " << triangles.polygons.size() << std::endl;
 		// Iterate over each polygon in the PCL mesh
-		for (const auto& polygon : triangles.polygons) {
-			
-			if (polygon.vertices.size() >= 3) {
-				// Add each face to the SimpleMesh
-				// check if vertices are valid
-				if(isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], 4.0f)){
-					this->addFace(polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]);
-				}
-			}
-		}
+		// 
+		// 
+		//for (const pcl::Vertices& polygon : triangles.polygons) {
+		//	
+		//	if (polygon.vertices.size() >= 3) {
+		//		// Add each face to the SimpleMesh
+		//		// check if vertices are valid
+		//		if(isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], 4.0f)){
+		//			this->addFace(polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]);
+		//		}
+		//	}
+		//}
 	}
 
 

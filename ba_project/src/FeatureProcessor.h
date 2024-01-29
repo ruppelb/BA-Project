@@ -31,7 +31,7 @@ public:
 
 	void preprocessFrame(Frame* frame);
 
-	vector<cv::DMatch> matchFeatures(Frame* frame1, Frame* frame2);
+	vector<cv::DMatch> matchFeatures(Frame* frame1, Frame* frame2, float ratioThresh = 0.8f);
 
 	void detectFeatures(Frame* frame);
 
@@ -46,7 +46,6 @@ private:
 	bool m_drawFeatures = false;
 	bool m_drawMatches = false;
 	cv::Ptr<cv::xfeatures2d::SURF> m_surfDetector;
-	float m_ratio_thresh = 0.8f;
 };
 
 #endif

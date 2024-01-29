@@ -32,6 +32,7 @@ public:
     cv::Mat getCVProjectionMatrix(Frame* frame);
 
     Eigen::Matrix4f setUpDebugCam(std::vector < cv::Point3f> p3d, std::vector<cv::Point2f>& points1, std::vector<cv::Point2f>& points2, cv::Mat& intr);
+    void searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* map);
 
     // Function to get initial pose from constant speed assumption
     Eigen::Matrix4f getPoseFromConstantSpeed(SceneMap *map);

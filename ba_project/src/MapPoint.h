@@ -54,14 +54,6 @@ public:
 	std::string toString() {
 		return std::string("[" + std::to_string(m_worldPosition.x()) + ", " + std::to_string(m_worldPosition.y()) + ", " + std::to_string(m_worldPosition.z()) + "]");
 	}
-
-	Frame* getReferenceFrame() {
-		return m_referenceKeyframe;
-	}
-
-	std::map<Frame*, size_t> *getObservingKeyframes() {
-		return &m_observingKeyframes;
-	}
 	
 private:
 

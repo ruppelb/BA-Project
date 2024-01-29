@@ -16,6 +16,7 @@
 #define DISPLAY_DEPTH 0
 #define DISPLAY_MATCHES 0
 #define DEBUG_TOGGLE 0
+#define PROCESSED_FRAMES 5
 
 using namespace std;
 using namespace cv;
@@ -49,7 +50,7 @@ int main() {
 	SfMHelper* sfMHelper = new SfMHelper(EstimationType::PNP);
 
 	int i = 0;
-	while (sensor.processNextFrame() && i < 20) {
+	while (sensor.processNextFrame() && i < PROCESSED_FRAMES) {
 
 		cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
 

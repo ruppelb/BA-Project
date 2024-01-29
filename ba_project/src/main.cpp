@@ -225,28 +225,27 @@ int main() {
 	GlobalBAOptimizerAngles optimizer = GlobalBAOptimizerAngles();
 	optimizer.optimizeCamerasAndMapPoints(map);
 
-	cout << "PoseFrame0 \n" << map->getKeyFrames()[0]->getPose() << endl;
-	cout << "PoseFrame1 \n" << map->getKeyFrames()[1]->getPose() << endl;
-	Matrix4f relPose = map->getKeyFrames()[0]->getPose().inverse() * map->getKeyFrames()[1]->getPose();
-	Matrix4f gtRelPose = map->getKeyFrames()[0]->getGTPose().inverse() * map->getKeyFrames()[1]->getGTPose();
-	cout << "Relative Pose \n" << relPose << endl;
-	cout << "Relative GT Pose \n" << gtRelPose << endl;
-
-	if (DEBUG_TOGGLE) {
-		cout << "PoseFrame0 \n" << map->getKeyFrames()[0]->getPose() << endl;
-		cout << "PoseFrame1 \n" << map->getKeyFrames()[1]->getPose() << endl;
-		Matrix4f relPose = debugFrame1->getPose().inverse() * debugFrame2->getPose();
-		cout << "Relative Pose \n" << relPose << endl;
-		cout << "Relative GT Pose \n" << poseBetweenCameras << endl;
-
-		cout << "Optimized MapPoints\n" << endl;
-		for (int i = 0; i < debugMap->getMapPointCount(); i++) {
-			cout << "MapPoint " << i << endl;
-			cout << "start " << mp3d[i] << endl;
-			cout << "optim " << debugMap->getMapPoints()[i]->toString() << endl;
-			cout << "gt    " << gtmp3d[i] << endl;
-		}
+	//cout << "PoseFrame0 \n" << map->getKeyFrames()[0]->getPose() << endl;
+	//cout << "PoseFrame1 \n" << map->getKeyFrames()[1]->getPose() << endl;
+	//Matrix4f relPose = map->getKeyFrames()[0]->getPose().inverse() * map->getKeyFrames()[1]->getPose();
+	//Matrix4f gtRelPose = map->getKeyFrames()[0]->getGTPose().inverse() * map->getKeyFrames()[1]->getGTPose();
+	//cout << "Relative Pose \n" << relPose << endl;
+	//cout << "Relative GT Pose \n" << gtRelPose << endl;
+	// print out and calculate difference between all relative poses
+	for (int i = 1; i < map->getKeyFrameCount(); i++) {
+		Frame* kf = map->getKeyFrames()[i];
+		Frame* kf_before = map->getKeyFrames()[i - 1];
+		//cout << "pose \n" << kf->getPose() << endl << "gtpose \n" << kf->getGTPose() << endl;
+		Matrix4f relpose = (kf_before->getPose().inverse() * kf->getPose());
+		Matrix4f relGTpose = (kf_before->getGTPose().inverse() * kf->getGTPose());
+		auto diffnorm = (relpose - relGTpose).norm();
+		//cout << i << " relpose \n" << relpose << i << " relGTpose \n" << relGTpose;
+		cout << i << " posedifference " << diffnorm << endl;
 	}
+	//TODO print mappoints and differences
+	// print out optimized mappoints
+
+	// what are the GT mappoints? triangulated from GT keypoints?
 
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
 	SimpleMesh finalMesh = SimpleMesh(map);

@@ -36,6 +36,18 @@ void MapPoint::addObservation(Frame* observingFrame, size_t index)
 	computeViewingDirection();
 }
 
+void MapPoint::addObservationFast(Frame* observingFrame, size_t index)
+{
+	m_observingKeyframes.insert(std::make_pair(observingFrame, index));
+}
+
+void MapPoint::replaceObservation(Frame* observingFrame, size_t index)
+{
+	m_observingKeyframes[observingFrame] = index;
+	computeDescriptor();
+	computeViewingDirection();
+}
+
 Vector3f MapPoint::getViewingDirection()
 {
 	return m_viewingDirection;
@@ -44,6 +56,43 @@ Vector3f MapPoint::getViewingDirection()
 cv::Mat MapPoint::getDescriptor()
 {
 	return m_descriptor;
+}
+
+std::map<Frame*, size_t>* MapPoint::getObservingKeyframes()
+{
+	return &m_observingKeyframes;
+}
+
+int MapPoint::getNumObserved()
+{
+	return m_observingKeyframes.size();
+}
+
+bool MapPoint::fuse(MapPoint* other)
+{
+	if (this == other)
+		return false;
+
+	//go over observations and update map point reference
+	for (auto it = m_observingKeyframes.begin(); it != m_observingKeyframes.end(); it++) {
+
+		Frame* observingFrame = it->first;
+
+		if (other->isObservedBy(observingFrame)) {
+			//since new mappoint is already observed, just delete association with this
+			observingFrame->eraseAssociatedMapPoint(it->second);
+		}
+		else {
+			//replace association by adding new point at index
+			observingFrame->addAssociatedMapPoint(it->second, other);
+			other->addObservationFast(observingFrame, it->second);
+		}
+	}
+
+	this->m_observingKeyframes.clear();
+	other->computeDescriptor();
+	other->computeViewingDirection();
+	return true;
 }
 
 void MapPoint::computeViewingDirection()
@@ -102,4 +151,23 @@ void MapPoint::computeDescriptor()
 	}
 
 	m_descriptor = descriptors[index].clone();
+}
+
+bool MapPoint::isObservedBy(Frame* frame)
+{
+	return m_observingKeyframes.find(frame) != m_observingKeyframes.end();
+}
+
+int MapPoint::getObservedIndex(Frame* frame)
+{
+	auto it = m_observingKeyframes.find(frame);
+	if (it != m_observingKeyframes.end()) {
+		return it->second;
+	}
+	return -1;
+}
+
+Frame* MapPoint::getReferenceFrame()
+{
+	return m_referenceKeyframe;
 }

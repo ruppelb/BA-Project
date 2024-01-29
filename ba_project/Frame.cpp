@@ -53,6 +53,11 @@ void Frame::addAssociatedMapPoint(int index, MapPoint* mapPoint)
 	m_mapPoints[index] = mapPoint;
 }
 
+void Frame::eraseAssociatedMapPoint(int index)
+{
+	m_mapPoints[index] = nullptr;
+}
+
 void Frame::setOutlier(int index)
 {
 	m_outlier[index] = true;
@@ -141,6 +146,106 @@ vector<cv::Point2f> Frame::getCorners()
 bool Frame::isOutlier(int index)
 {
 	return m_outlier[index];
+}
+
+void Frame::addCovisibilityFrame(Frame* pKF, const int& weight)
+{
+	//insert into map, if already existing, only update weight
+	if (m_covisibilityWeights.find(pKF) != m_covisibilityWeights.end()) {
+		m_covisibilityWeights[pKF] = weight;
+	}
+	else {
+		m_covisibilityWeights.insert(std::make_pair(pKF, weight));
+	}
+
+	//update best covisible frames
+	//flip map, so we can sort after weight
+	vector<pair<int, Frame*> > inv;
+	for (auto it = m_covisibilityWeights.begin(); it != m_covisibilityWeights.end(); it++) {
+		inv.push_back(make_pair(it->second, it->first));
+	}
+
+	std::sort(inv.begin(), inv.end());
+
+	std::vector<Frame*> sortedFrames;
+	for (int i = 0; i < inv.size(); i++) {
+		sortedFrames.push_back(inv[i].second);
+	}
+
+	m_orderedCovisibilityFrames = vector<Frame*>(sortedFrames.begin(), sortedFrames.end());
+}
+
+void Frame::updateCovisibilityGraph()
+{
+	//create covisibility graph
+	std::map<Frame*, int> covisibilityWeights;
+	for (int i = 0; i < m_mapPoints.size(); i++) {
+		MapPoint* mp = m_mapPoints[i];
+
+		if (mp && !isOutlier(i)) {
+			map<Frame*, size_t>* observations = mp->getObservingKeyframes();
+
+			for (auto it = observations->begin(); it != observations->end(); it++) {
+				
+				if (it->first == this) {
+					continue;
+				}
+				else {
+					covisibilityWeights[it->first]++;
+				}
+			}
+		}
+	}
+
+	//add edges to other frames if #connections>threshold
+	int maxConnections = 0;
+	Frame* maxFrame = NULL;
+	int th = 10;
+
+	//for sorting
+	vector<pair<int, Frame*>> inv;
+
+	for (auto it = covisibilityWeights.begin(); it != covisibilityWeights.end(); it++) {
+		if (it->second > maxConnections) {
+			maxFrame = it->first;
+			maxConnections = it->second;
+		}
+
+		if (it->second > th) {
+			inv.push_back(make_pair(it->second, it->first));
+
+			//add edge
+			it->first->addCovisibilityFrame(this, it->second);
+		}
+	}
+
+	//in case no frame has more than threshold connections, we at least add frame with maximal connections
+	if (inv.empty()) {
+		inv.push_back(make_pair(maxConnections, maxFrame));
+		maxFrame->addCovisibilityFrame(this,maxConnections);
+	}
+
+	//compute sorted list for best covisibility frames
+	sort(inv.begin(), inv.end());
+
+	std::vector<Frame*> sortedFrames;
+	for (int i = 0; i < inv.size(); i++) {
+		sortedFrames.push_back(inv[i].second);
+	}
+
+	//update current graph with new one
+	m_covisibilityWeights = covisibilityWeights;
+	m_orderedCovisibilityFrames = vector<Frame*>(sortedFrames.begin(), sortedFrames.end());
+}
+
+std::vector<Frame*> Frame::getBestCovisibilityFrames(int n)
+{
+	//return best covisibilities
+	if (m_orderedCovisibilityFrames.size() <= n) {
+		return m_orderedCovisibilityFrames;
+	}
+
+	return std::vector<Frame*>(m_orderedCovisibilityFrames.begin(), m_orderedCovisibilityFrames.begin()+n);
 }
 
 

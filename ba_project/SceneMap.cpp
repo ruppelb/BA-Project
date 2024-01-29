@@ -6,23 +6,27 @@ SceneMap::SceneMap()
 
 void SceneMap::addKeyFrame(Frame* frame)
 {
-	// TODO translation and rotation should depend on frame
-	m_keyframes.push_back(frame);
+	m_keyframes.insert(frame);
 }
 
 void SceneMap::addMapPoint(MapPoint* point)
 {
-	m_mapPoints.push_back(point);
+	m_mapPoints.insert(point);
+}
+
+void SceneMap::eraseMapPoint(MapPoint* point)
+{
+	m_mapPoints.erase(point);
 }
 
 std::vector<Frame*> SceneMap::getKeyFrames()
 {
-	return m_keyframes;
+	return vector<Frame*>(m_keyframes.begin(), m_keyframes.end());
 }
 
 std::vector<MapPoint*> SceneMap::getMapPoints()
 {
-	return m_mapPoints;
+	return vector<MapPoint*>(m_mapPoints.begin(), m_mapPoints.end());
 }
 
 std::vector<float> SceneMap::getMutableCameraForFrame(Frame& frame)

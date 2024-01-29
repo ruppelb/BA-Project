@@ -23,6 +23,7 @@ public:
 	void setCorners(vector<cv::Point2f> corners);
 	void setMapPoints(std::vector<MapPoint*> mappoints);
 	void addAssociatedMapPoint(int index, MapPoint* mapPoint);
+	void eraseAssociatedMapPoint(int index);
 	void setOutlier(int index);
 	void setInlier(int index);
 	Matrix4f getPose();
@@ -41,6 +42,10 @@ public:
 	vector<cv::Point2f> getCorners();
 	bool isOutlier(int index);
 
+	void addCovisibilityFrame(Frame* pKF, const int& weight);
+	void updateCovisibilityGraph();
+	std::vector<Frame*> getBestCovisibilityFrames(int n);
+
 	template <typename T>
 	std::ostream& operator << (std::ostream& outs)
 	{
@@ -49,6 +54,7 @@ public:
 	}
 
 private:
+
 	//gt attributes
 	Mat m_color;
 	Mat m_depth;
@@ -63,6 +69,10 @@ private:
 
 	Matrix4f m_pose;
 	bool m_validPose = false;
+
+	std::map<Frame*, int> m_covisibilityWeights;
+	std::vector<Frame*> m_orderedCovisibilityFrames;
+	//std::vector<int> m_orderedCovisibilityWeights;
 
 	//for corner detectors
 	vector<cv::Point2f> m_corners;

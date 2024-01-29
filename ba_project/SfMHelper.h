@@ -29,6 +29,8 @@ public:
     cv::Mat getCVProjectionMatrix(Frame* frame);
 
     Eigen::Matrix4f setUpDebugCam(std::vector < cv::Point3f> p3d, std::vector<Point2f>& points1, std::vector<Point2f>& points2, cv::Mat& intr);
+
+    void searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* map);
 private:
     EstimationType estimation;
 

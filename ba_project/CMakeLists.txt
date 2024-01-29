@@ -78,8 +78,17 @@ if(WIN32)
     set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT ba_project)
     set_property(TARGET ba_project PROPERTY VS_DEBUGGER_WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/)
 
-    # manually copied pcl and vtk .dll's
-    # from "3dsmc_project\libs\PCL-1.12.0\bin" and "3dsmc_project\libs\PCL-1.12.0\3rdParty\VTK\bin"
+    # copies all files (.dll and .exe) to the build folder from "3dsmc_project\libs\PCL-1.12.0\bin" and "3dsmc_project\libs\PCL-1.12.0\3rdParty\VTK\bin"
+    add_custom_command(
+        TARGET ba_project POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${LIBRARY_DIR}/PCL-1.12.0/bin/"
+                ${CMAKE_BINARY_DIR})
+    add_custom_command(
+        TARGET ba_project POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${LIBRARY_DIR}/PCL-1.12.0/3rdParty/VTK/bin/"
+                ${CMAKE_BINARY_DIR})
 
     # On Windows copy dll to executable folder
     add_custom_command(TARGET ba_project POST_BUILD

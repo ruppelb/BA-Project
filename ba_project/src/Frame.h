@@ -13,9 +13,7 @@ using namespace std;
 
 class Frame {
 public:
-	Frame(cv::Mat color,cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp);
-
-	Frame(Matrix4f pose); 
+	Frame(cv::Mat color,cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp, int frameID);
 
 	void setPose(Matrix4f pose); 
 	void setColor(cv::Mat color);
@@ -43,6 +41,7 @@ public:
 	int getKeypointCount();
 	vector<cv::Point2f> getCorners();
 	bool isOutlier(int index);
+	int getID();
 
 	void addCovisibilityFrame(Frame* pKF, const int& weight);
 	void updateCovisibilityGraph();
@@ -56,6 +55,7 @@ public:
 	}
 
 private:
+	int m_frameID;
 
 	//gt attributes
 	cv::Mat m_color;

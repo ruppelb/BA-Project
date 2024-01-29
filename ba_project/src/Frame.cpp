@@ -1,16 +1,11 @@
 #include "Frame.h"
 
-Frame::Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp)
-	:m_pose(Matrix4f::Identity()),m_depth(depth),m_color(color),m_gtPose(gtPose),m_intrinsics(intrinsics),m_fp(fp)
+Frame::Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp, int frameID)
+	:m_pose(Matrix4f::Identity()),m_depth(depth),m_color(color),m_gtPose(gtPose),m_intrinsics(intrinsics),m_fp(fp),m_frameID(frameID)
 {
 	m_fp->detectFeatures(this);
 	m_mapPoints = std::vector<MapPoint*>(m_keypoints.size(), nullptr);
 	m_outlier = std::vector<bool>(m_keypoints.size(), false);
-}
-
-Frame::Frame(Matrix4f pose)
-	:m_pose(pose),m_validPose(true)
-{
 }
 
 void Frame::setPose(Matrix4f pose)
@@ -150,6 +145,11 @@ vector<cv::Point2f> Frame::getCorners()
 bool Frame::isOutlier(int index)
 {
 	return m_outlier[index];
+}
+
+int Frame::getID()
+{
+	return m_frameID;
 }
 
 void Frame::addCovisibilityFrame(Frame* pKF, const int& weight)

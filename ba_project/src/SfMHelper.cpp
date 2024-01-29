@@ -17,30 +17,65 @@ Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(Frame* frame, std::map<int, int>
     if (imagePoints.size() >= 6) {
         // SolvePnP
         cv::Mat distCoeffs;
-        cv::Mat rvec, tvec;
+        cv::Mat rvec;
+        cv::Mat tvec = cv::Mat(3, 1, CV_32F);;
 
-        //TODO: Mark outliers accordingly
+        //initialize rvec, tvec with intitial pose estimate
+        Matrix4f initialExtr = frame->getPose().inverse();
+        Eigen::Matrix3f rot = initialExtr.block(0, 0, 3, 3);
+        Vector3f trans = initialExtr.block(0, 3, 3, 1);
+        tvec.at<float>(0) = trans.x();
+        tvec.at<float>(1) = trans.y();
+        tvec.at<float>(2) = trans.z();
+
+        cv::Mat rotMat;
+        cv::eigen2cv(rot, rotMat);
+        cv::Rodrigues(rotMat, rvec);
+        
+        float norm = 1000000;
         std::vector<int> inliers;
-        bool success = cv::solvePnPRansac(objectPoints, imagePoints, cameraMatrix, distCoeffs, rvec, tvec, inliers=inliers);
+        bool success = false;
+        cv::Mat tvecOpt;
+        cv::Mat rvecOpt;
 
-        for(int i = 0; i < inliers.size(); i++) {
-            if(inliers[i] == 0) {
-                // convert index from pnp to frame
-                int frame_index = pnp_to_frame_points[i];
-                frame->setOutlier(frame_index);
+        //avoid huge norm by just going again
+        while (true) {
+            tvecOpt = tvec.clone();
+            rvecOpt = rvec.clone();
+            success = cv::solvePnPRansac(objectPoints, imagePoints, cameraMatrix, distCoeffs, tvecOpt, rvecOpt, true, 100, 8.0, 0.99, inliers, SOLVEPNP_ITERATIVE);
+            norm = cv::norm(tvecOpt, cv::NORM_L2);
+            if (norm < 100) {
+                break;
             }
         }
-
+        
         if (success) {
+            for (int i = 0; i < inliers.size(); i++) {
+                if (inliers[i] == 0) {
+                    // convert index from pnp to frame
+                    int frame_index = pnp_to_frame_points[i];
+                    frame->setOutlier(frame_index);
+                }
+            }
             cv::Mat rotationMatrix;
-            cv::Rodrigues(rvec, rotationMatrix);
+            cv::Rodrigues(rvecOpt, rotationMatrix);
 
-            eigenMatrix = convertToMatrix4f(rotationMatrix, tvec);
+            eigenMatrix = convertToMatrix4f(rotationMatrix, tvecOpt);
+
             return eigenMatrix.inverse();
         }
+
+        /*
+        solvePnPRefineLM(objectPoints,imagePoints,cameraMatrix,distCoeffs,rvec,tvec);
+        cv::Mat rotationMatrix;
+        cv::Rodrigues(rvec, rotationMatrix);
+
+        eigenMatrix = convertToMatrix4f(rotationMatrix, tvec);
+        cout << "Optimized: \n" << eigenMatrix << endl;
+        return eigenMatrix.inverse();
+        */
     }
 
-    //TODO: How do we indicate when estimate Pose fails?
     return eigenMatrix;
 }
 
@@ -625,9 +660,9 @@ Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map){
     // Calculate differences between consecutive poses
     std::vector<Eigen::Vector3f> translations;
     std::vector<Eigen::Quaternionf> rotations;  
-    for (int i = 1; i <= nbOfPosesToUse; ++i) {
-        Eigen::Matrix4f prevPose = frames[nbOfPoses - i - 1]->getPose();
-        Eigen::Matrix4f currentPose = frames[nbOfPoses - i]->getPose();
+    for (int i = 0; i < nbOfPosesToUse; ++i) {
+        Eigen::Matrix4f prevPose = frames[nbOfPoses - 1 - i - 1]->getPose();
+        Eigen::Matrix4f currentPose = frames[nbOfPoses - 1 - i]->getPose();
 
         // Decompose matrices into translation and rotation
         Eigen::Vector3f t1 = prevPose.block<3, 1>(0, 3);
@@ -636,7 +671,7 @@ Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map){
         Eigen::Matrix3f R2 = currentPose.block<3, 3>(0, 0);
 
         // Compute the translation difference
-        Eigen::Vector3f transDiff = t2 - t1;
+        Eigen::Vector3f transDiff = R1.inverse() * (t2 - t1);
         translations.push_back(transDiff);
 
         // Compute the rotation difference
@@ -680,14 +715,8 @@ Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map){
     // Get last pose
     Eigen::Matrix4f lastPose = frames.back()->getPose();
 
-    // calculate final rotation and translation
-    Eigen::Matrix3f predictedRotation = lastPose.block<3,3>(0, 0) * avgRotation;
-    Eigen::Vector3f predictedTranslation = lastPose.block<3,1>(0, 3) + avgTranslation;
-
     // Construct the predicted next pose
-    Eigen::Matrix4f predictedNextPose;
-    predictedNextPose.block<3,3>(0, 0) = predictedRotation;
-    predictedNextPose.block<3,1>(0, 3) = predictedTranslation;
+    Eigen::Matrix4f predictedNextPose = lastPose * avgDiff;
 
     return predictedNextPose;
 }

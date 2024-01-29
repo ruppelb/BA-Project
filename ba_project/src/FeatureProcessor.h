@@ -31,7 +31,7 @@ public:
 
 	void preprocessFrame(Frame* frame);
 
-	vector<cv::DMatch> matchFeatures(Frame* frame1, Frame* frame2, float ratioThresh = 0.8f);
+	vector<cv::DMatch> matchFeatures(Frame* frame1, Frame* frame2, float ratioThresh = 0.7f);
 
 	void detectFeatures(Frame* frame);
 

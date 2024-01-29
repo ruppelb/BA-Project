@@ -16,7 +16,7 @@
 #define DISPLAY_DEPTH 0
 #define DISPLAY_MATCHES 0
 #define DEBUG_TOGGLE 0
-#define PROCESSED_FRAMES 5
+#define PROCESSED_FRAMES 10
 
 using namespace std;
 using namespace cv;
@@ -43,15 +43,17 @@ int main() {
 	//use new to make an object with dynamic storage duration regardless of the scope
 	Frame* initialFrame = nullptr;
 	Frame* lastFrame = nullptr;
+	Matrix4f lastLastPose = Matrix4f::Identity();
 
 	// the current map where all processed Keyframes and MapPoints should be stored
 	SceneMap* map = new SceneMap();
 	Initializer* initer = static_cast<Initializer*>(NULL);
-	SfMHelper* sfMHelper = new SfMHelper(EstimationType::PNP);
+	SfMHelper* sfMHelper = new SfMHelper(EstimationType::BA);
 
+	int frameCounter = -1;
 	int i = 0;
 	while (sensor.processNextFrame() && i < PROCESSED_FRAMES) {
-
+		frameCounter++;
 		cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
 
 		if (DISPLAY_COLOR) {
@@ -85,7 +87,7 @@ int main() {
 			cv::waitKey(1);
 		}
 
-		Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor);
+		Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor,frameCounter);
 
 		if (!initialized) {
 			if (!initer) {
@@ -109,6 +111,7 @@ int main() {
 					delete initer;
 					initer = static_cast<Initializer*>(NULL);
 				}
+				lastLastPose = initialFrame->getPose();
 			}
 			lastFrame = currentFrame;
 			continue;
@@ -130,6 +133,7 @@ int main() {
 		}
 
 		//Set initial pose based on constant speed assumption
+		//Alternatively: lastFrame->getPose() * lastLastPose.inverse() * lastFrame->getPose()
 		currentFrame->setPose(sfMHelper->getPoseFromConstantSpeed(map));
 		
 
@@ -181,6 +185,7 @@ int main() {
 		//Search points in neighbor keyframes
 		sfMHelper->searchInNeighbors(currentFrame,&featureProcessor, map);
 
+		lastLastPose = lastFrame->getPose();
 		lastFrame = currentFrame;
 		i++;
 	}
@@ -204,8 +209,8 @@ int main() {
 
 	FeatureProcessor* debugfp = new FeatureProcessor();
 
-	Frame* debugFrame1 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), Matrix4f::Identity(), debugIntrEigen, debugfp);
-	Frame* debugFrame2 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), poseBetweenCameras, debugIntrEigen, debugfp);
+	Frame* debugFrame1 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), Matrix4f::Identity(), debugIntrEigen, debugfp,0);
+	Frame* debugFrame2 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), poseBetweenCameras, debugIntrEigen, debugfp,1);
 	debugFrame2->setPose(poseBetweenCameras);
 	SceneMap* debugMap = new SceneMap();
 	debugFrame1->setDescriptors(cv::Mat(10, 10, CV_32FC3));

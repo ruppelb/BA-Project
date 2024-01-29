@@ -1,0 +1,50 @@
+cmake_minimum_required(VERSION 3.6)
+
+set(CMAKE_CONFIGURATION_TYPES Debug Release CACHE TYPE INTERNAL FORCE)
+
+project(ba_project)
+
+# Options
+
+# Set C++ flags
+set(CMAKE_CXX_STANDARD 14)
+
+#find_package(nanoflann REQUIRED)
+find_package(Ceres REQUIRED)
+find_package(glog REQUIRED)
+get_target_property(GLOG_DLL_PATH_DEBUG glog::glog IMPORTED_LOCATION_DEBUG)
+get_target_property(GLOG_DLL_PATH_RELEASE glog::glog IMPORTED_LOCATION_RELEASE)
+find_package(OpenCV REQUIRED)
+find_package(PCL 1.12 REQUIRED) 
+
+add_definitions("-D_DISABLE_EXTENDED_ALIGNED_STORAGE")
+
+set(HEADER_FILES 
+    src/Eigen.h 
+    src/SimpleMesh.h 
+    src/PointCloud.h 
+    src/VirtualSensor.h 
+    src/FreeImageHelper.h
+    src/FeatureProcessor.h
+    src/Frame.h
+    src/MapPoint.h
+    src/SceneMap.h
+    src/Optimizer.h
+    src/Initializer.h
+    src/SfMHelper.h
+)
+
+set(SOURCE_FILES 
+    src/FreeImageHelper.cpp
+    src/FeatureProcessor.cpp
+    src/Frame.cpp
+    src/MapPoint.cpp
+    src/SceneMap.cpp
+    src/Initializer.cpp
+    src/SfMHelper.cpp
+    src/Optimizer.cpp
+)
+link_directories(${PCL_LIBRARY_DIRS} ${FreeImage_LIBRARY_DIR})
+add_executable(ba_project src/main.cpp ${HEADER_FILES} ${SOURCE_FILES})
+target_link_libraries(ba_project ceres ${PCL_LIBRARIES} freeimage Eigen3::Eigen ${OpenCV_LIBS})
+target_include_directories(ba_project PUBLIC ${PCL_INCLUDE_DIRS} ${EIGEN3_INCLUDE_DIR} ${FreeImage_INCLUDE_DIR} ${Flann_INCLUDE_DIR} ${OpenCV_INCLUDE_DIRS})

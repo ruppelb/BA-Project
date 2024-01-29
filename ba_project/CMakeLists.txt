@@ -8,9 +8,14 @@ project(ba_project)
 set(LIBRARY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../Libs CACHE PATH "Path to lib folder")
 set(Eigen3_DIR ${LIBRARY_DIR}/Eigen/share/eigen3/cmake CACHE PATH "Path to installed Eigen")
 set(glog_DIR ${LIBRARY_DIR}/glog/lib/cmake/glog CACHE PATH "Path to installed glog")
-set(Ceres_DIR ${LIBRARY_DIR}/Ceres/lib/cmake/Ceres CACHE PATH "Path to installed Ceres")
+set(Ceres_DIR ${LIBRARY_DIR}/Ceres/CMake CACHE PATH "Path to installed Ceres")
 set(OpenCV_DIR ${LIBRARY_DIR}/opencv)
 set(Flann_INCLUDE_DIR ${LIBRARY_DIR}/Flann-1.8.4/ CACHE PATH "Path to Flann source folder")
+
+
+set(PCL_DIR ${LIBRARY_DIR}/PCL-1.12.0/cmake)
+set(PCL_INCLUDE_DIR ${LIBRARY_DIR}/PCL-1.12.0/include/pcl-1.12/pcl)
+set(PCL_LIBRARY_DIR ${LIBRARY_DIR}/PCL-1.12.0/lib)
 
 # Use pre-compiled libraries on Windows
 if(WIN32)
@@ -61,10 +66,10 @@ set(SOURCE_FILES
     src/SfMHelper.cpp
     src/Optimizer.cpp
 )
-link_directories(${PCL_LIBRARY_DIRS} ${FreeImage_LIBRARY_DIR})
+link_directories(${PCL_LIBRARY_DIR} ${FreeImage_LIBRARY_DIR})
 add_executable(ba_project src/main.cpp ${HEADER_FILES} ${SOURCE_FILES})
 target_link_libraries(ba_project ceres ${PCL_LIBRARIES} freeimage Eigen3::Eigen ${OpenCV_LIBS})
-target_include_directories(ba_project PUBLIC ${PCL_INCLUDE_DIRS} ${EIGEN3_INCLUDE_DIR} ${FreeImage_INCLUDE_DIR} ${Flann_INCLUDE_DIR} ${OpenCV_INCLUDE_DIRS})
+target_include_directories(ba_project PUBLIC ${PCL_INCLUDE_DIR} ${EIGEN3_INCLUDE_DIR} ${FreeImage_INCLUDE_DIR} ${Flann_INCLUDE_DIR} ${OpenCV_INCLUDE_DIRS})
 
 
 # On Windows copy dll to executable folder
@@ -92,5 +97,5 @@ if(WIN32)
 	)
 endif(WIN32)
 
-list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
-#include(googletest)
+# list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
+# include(googletest)

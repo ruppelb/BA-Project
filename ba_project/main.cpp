@@ -16,12 +16,14 @@
 #define DISPLAY_DEPTH 0
 #define DISPLAY_MATCHES 0
 #define DEBUG_TOGGLE 0
+#define TRAJECTORY_TOGGLE 1
 
 using namespace std;
 
 int main() {
 	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/");
 	std::string filenameBaseOut = std::string("mesh_");
+	std:string fileNameTrajectory = std::string("Trajectory.txt"); 
 
 	// Load video
 	std::cout << "Initialize virtual sensor..." << std::endl;
@@ -84,7 +86,7 @@ int main() {
 			cv::waitKey(1);
 		}
 
-		Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor);
+		Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor, sensor.getTimeStamp());
 
 		if (!initialized) {
 			if (!initer) {
@@ -169,11 +171,11 @@ int main() {
 		lastFrame = currentFrame;
 		i++;
 	}
-
+	/*
 	// DEBUG testing with own synthetic data
 	std::vector<Point2f> p1 = std::vector<Point2f>(10);
 	std::vector<Point2f> p2 = std::vector<Point2f>(10);
-	cv::Mat& debugIntr = cv::Mat(3, 3, CV_64FC1);
+	cv::Mat debugIntr = cv::Mat(3, 3, CV_64FC1);
 	Eigen::Matrix3f debugIntrEigen = Matrix3f::Zero();
 	std::vector<cv::Point3f> gtmp3d{ {0, 0, 10},{1, 0, 10},{2, 0, 10}, {100, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
 	std::vector<cv::Point3f> mp3d{ {0, 0.3, 10},{1, 1, 10},{2.8, 0, 10}, {95, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
@@ -245,6 +247,20 @@ int main() {
 			cout << "gt    " << gtmp3d[i] << endl;
 		}
 	}
+	*/
+	if (TRAJECTORY_TOGGLE){
+		std::cout << "Writing trajectory to file" << std::endl;
+		std::ofstream f(fileNameTrajectory);
+	       if (!f.is_open()) return false;
+		for(int i=0; i < map->getKeyFrameCount(); i++){
+			//Eigen::Quarternion q();
+
+
+			//f << cur.getTimeStamp() << " " <<  q.x() << " " << q.y() << " " << q.z() << " " << q.w() << std::endl;
+
+		}
+	}
+	// Write trajectory file
 
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
 	SimpleMesh finalMesh = SimpleMesh(*map);

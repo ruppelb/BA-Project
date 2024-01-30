@@ -152,6 +152,11 @@ public:
 		return m_currentTrajectory;
 	}
 
+	//get timestamp	
+	double getTimeStamp() {
+		return m_depthImagesTimeStamps[m_currentIdx];
+	}
+
 private:
 	bool readFileList(const std::string& filename, std::vector<std::string>& result, std::vector<double>& timestamps) {
 		std::ifstream fileDepthList(filename, std::ios::in);

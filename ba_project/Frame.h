@@ -13,7 +13,7 @@ using namespace cv;
 
 class Frame {
 public:
-	Frame(cv::Mat color,cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp);
+	Frame(cv::Mat color,cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp, const double &timeStamp);
 
 	void setPose(Matrix4f pose); 
 	void setColor(cv::Mat color);
@@ -40,6 +40,8 @@ public:
 	int getKeypointCount();
 	vector<cv::Point2f> getCorners();
 	bool isOutlier(int index);
+	
+
 
 	template <typename T>
 	std::ostream& operator << (std::ostream& outs)
@@ -67,7 +69,8 @@ private:
 	//for corner detectors
 	vector<cv::Point2f> m_corners;
 	FeatureProcessor* m_fp;
-
+	
+	double m_timeStamp;
 	//vector<vector<vector <int>>> pixelToFeature; //map of feature ids per pixel w*h*features (multiple features since we have subpixel precision points)
 };
 

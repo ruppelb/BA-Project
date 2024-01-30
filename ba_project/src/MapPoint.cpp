@@ -8,8 +8,10 @@ MapPoint::MapPoint(Vector3f worldPosition, Frame* observingFrame, size_t indexIn
 	:m_referenceKeyframe(observingFrame),m_worldPosition(worldPosition)
 {
 	m_observingKeyframes.insert(std::make_pair(observingFrame, indexInFrame));
-	m_descriptor = observingFrame->getDescriptors().row(indexInFrame).clone();//observingFrame->getDescriptors()(Range(0, 1), Range::all()).clone();
-	m_viewingDirection = (m_worldPosition - observingFrame->getPose().block(0, 3, 3, 1)).normalized();
+	if(observingFrame != nullptr){
+		m_descriptor = observingFrame->getDescriptors().row(indexInFrame).clone();//observingFrame->getDescriptors()(Range(0, 1), Range::all()).clone();
+		m_viewingDirection = (m_worldPosition - observingFrame->getPose().block(0, 3, 3, 1)).normalized();
+	}
 }
 
 Vector2f MapPoint::getCorresponding2DKeyPointPosition(Frame* frame) {

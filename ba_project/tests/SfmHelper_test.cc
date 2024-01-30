@@ -2,6 +2,10 @@
 #include "../src/SfMHelper.h"
 #include "../src/Frame.h"
 #include "../src/SceneMap.h"
+#include "Eigen.h"
+#include "FeatureProcessor.h"
+#include "opencv2/core.hpp"
+#include <opencv2/core/eigen.hpp>
 
 class SfmHelperTest : public ::testing::Test
 {
@@ -28,8 +32,14 @@ protected:
 
         pose.block<2,2>(0,0) = rotation; // Set rotation in the upper-left 2x2 submatrix
 
-        Frame* frame = new Frame(pose);
+        // create new frame with dummy matricies 
 
+        cv::Mat color;
+        cv::Mat depth;
+        Matrix3f intrinsics;
+        Matrix4f gtPose;
+        Frame* frame = new Frame(color, depth, gtPose, intrinsics, 0, 0);
+        frame->setPose(pose);
         return frame;
     }
 };

@@ -8,7 +8,6 @@
 class Frame;
 
 using namespace std;
-using namespace cv;
 
 class MapPoint {
 public:
@@ -22,9 +21,29 @@ public:
 
 	void addObservation(Frame* observingFrame, size_t index);
 
+	void addObservationFast(Frame* observingFrame, size_t index);
+
+	void replaceObservation(Frame* observingFrame, size_t index);
+
 	Vector3f getViewingDirection();
 
 	cv::Mat getDescriptor();
+
+	std::map<Frame*, size_t>* getObservingKeyframes();
+	
+	int getNumObserved();
+
+	bool fuse(MapPoint* other);
+
+	void computeViewingDirection();
+
+	void computeDescriptor();
+
+	bool isObservedBy(Frame* frame);
+
+	int getObservedIndex(Frame* frame);
+
+	Frame* getReferenceFrame();
 
 	/*template <typename T>
 	friend std::ostream& operator << (std::ostream& outs, const MapPoint& mp)
@@ -35,16 +54,13 @@ public:
 	std::string toString() {
 		return std::string("[" + std::to_string(m_worldPosition.x()) + ", " + std::to_string(m_worldPosition.y()) + ", " + std::to_string(m_worldPosition.z()) + "]");
 	}
+	
 private:
-
-	void computeViewingDirection();
-
-	void computeDescriptor();
 
 	Vector3f m_worldPosition;
 	Vector3f m_viewingDirection;
 	std::map<Frame*, size_t> m_observingKeyframes; // the (value, size_t) should be the index in the mapPoint list for the (key as) keyFrame
 
-	Mat m_descriptor;
+	cv::Mat m_descriptor;
 	Frame* m_referenceKeyframe;
 };

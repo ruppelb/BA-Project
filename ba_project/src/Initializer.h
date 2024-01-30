@@ -14,17 +14,17 @@ class Initializer {
 public:
 	Initializer(Frame* refFrame, InitType type, SceneMap* sceneMap, SfMHelper* sfmHelper);
 
-	bool initialize(Frame* currentFrame, std::vector<DMatch> matches);
+	bool initialize(Frame* currentFrame, std::vector<cv::DMatch> matches);
 
 private:
 
-    bool initPoseWithGT(Frame* currentFrame, std::vector<DMatch> matches);
+    bool initPoseWithGT(Frame* currentFrame, std::vector<cv::DMatch> matches);
 
-	bool initWithGTDepth(Frame* currentFrame, std::vector<DMatch> matches);
+	bool initWithGTDepth(Frame* currentFrame, std::vector<cv::DMatch> matches);
 
-	bool initPose(Frame* currentFrame, std::vector<DMatch> matches);
+	bool initPose(Frame* currentFrame, std::vector<cv::DMatch> matches);
 
-	void initMap(Frame* currentFrame, std::vector<DMatch> matches);
+	void initMap(Frame* currentFrame, std::vector<cv::DMatch> matches);
 
 	InitType m_type;
 	Frame* m_refFrame;

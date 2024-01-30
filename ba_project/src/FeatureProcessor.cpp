@@ -1,8 +1,8 @@
 #include "FeatureProcessor.h"
 #include "Frame.h"
 
-using namespace cv;
 using namespace std;
+using namespace cv;
 
 bool FeatureProcessor::init(FeatureType type, bool drawMatches, bool drawFeatures)
 {
@@ -32,21 +32,21 @@ void FeatureProcessor::preprocessFrame(Frame* frame) {
 	frame->setColor(cvt - meanIntensity);
 }
 
-vector<DMatch> FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2)
+vector<cv::DMatch> FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2, float ratioThresh)
 {
 	//We don't have descriptors for corner methods yet, so skip corners for now
 	if (m_featureType == HarrisCorner || m_featureType == ShiTomasi) {
-		return vector<DMatch>();
+		return vector<cv::DMatch>();
 	}
 	else {
-		Ptr<DescriptorMatcher> matcher = DescriptorMatcher::create(DescriptorMatcher::FLANNBASED);
-		std::vector< std::vector<DMatch> > knn_matches;
+		cv::Ptr<cv::DescriptorMatcher> matcher = cv::DescriptorMatcher::create(cv::DescriptorMatcher::FLANNBASED);
+		std::vector< std::vector<cv::DMatch> > knn_matches;
 		matcher->knnMatch(frame1->getDescriptors(), frame2->getDescriptors(), knn_matches, 2);
 		//-- Filter matches using the Lowe's ratio test
 		std::vector<DMatch> good_matches;
 		for (size_t i = 0; i < knn_matches.size(); i++)
 		{
-			if (knn_matches[i][0].distance < m_ratio_thresh * knn_matches[i][1].distance)
+			if (knn_matches[i][0].distance < ratioThresh * knn_matches[i][1].distance)
 			{
 				good_matches.push_back(knn_matches[i][0]);
 			}
@@ -80,7 +80,7 @@ vector<DMatch> FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2)
 			waitKey();
 		}
 		//TODO return number of matches and/or the matches itself; what is needed for further processing?
-		cout << "#Matches: " << unique_matches.size() << endl;
+		//cout << "#Matches: " << unique_matches.size() << endl;
 		return unique_matches;
 	}
 }

@@ -11,19 +11,23 @@
 #include "Initializer.h"
 #include <opencv2/calib3d.hpp>
 #include "SfMHelper.h"
+#include "FeatureProcessor.h"
+#include <opencv2/opencv.hpp>
+
 
 #define DISPLAY_COLOR 0
 #define DISPLAY_DEPTH 0
 #define DISPLAY_MATCHES 0
 #define DEBUG_TOGGLE 0
+#define PROCESSED_FRAMES 10
 #define TRAJECTORY_TOGGLE 1
+
 
 using namespace std;
 
 int main() {
 	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/");
 	std::string filenameBaseOut = std::string("mesh_");
-	std:string fileNameTrajectory = std::string("Trajectory.txt"); 
 
 	// Load video
 	std::cout << "Initialize virtual sensor..." << std::endl;
@@ -86,7 +90,7 @@ int main() {
 			cv::waitKey(1);
 		}
 
-		Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor, sensor.getTimeStamp());
+		Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor,frameCounter ,sensor.getTimeStamp());
 
 		if (!initialized) {
 			if (!initer) {
@@ -110,6 +114,7 @@ int main() {
 					delete initer;
 					initer = static_cast<Initializer*>(NULL);
 				}
+				lastLastPose = initialFrame->getPose();
 			}
 			lastFrame = currentFrame;
 			continue;
@@ -121,7 +126,7 @@ int main() {
 		// Iterate through all matches to find existing 3D points and add references to new frame
 		for (auto& match : matches) {
 			MapPoint* mapPoint = lastFrame->getMapPoint(match.queryIdx);
-			if (mapPoint) {
+			if (mapPoint && !lastFrame->isOutlier(match.queryIdx)) {
 				// Keypoint was already matched in previous frame, so 3D position exists
 				// Add frame as reference to mapPoint
 				mapPoint->addObservation(currentFrame, match.trainIdx);
@@ -130,10 +135,18 @@ int main() {
 			}
 		}
 
-		//TODO: set initial pose based on constant speed assumption
+		//Set initial pose based on constant speed assumption
+		//Alternatively: lastFrame->getPose() * lastLastPose.inverse() * lastFrame->getPose()
+		currentFrame->setPose(sfMHelper->getPoseFromConstantSpeed(map));
+		
 
 		// Estimate pose of currentFrame
 		sfMHelper->estimatePose(currentFrame);
+		/*
+		Matrix4f pose = Matrix4f::Identity();
+		sfMHelper->recoverPose(lastFrame, currentFrame, &matches, pose);
+		currentFrame->setPose(lastFrame->getPose()* pose);
+		*/
 
 		// After we set the pose for the new camera, we can triangulate points that were not recorded yet
 		for (auto& match : matches) {
@@ -171,11 +184,11 @@ int main() {
 		lastFrame = currentFrame;
 		i++;
 	}
-	/*
+
 	// DEBUG testing with own synthetic data
 	std::vector<Point2f> p1 = std::vector<Point2f>(10);
 	std::vector<Point2f> p2 = std::vector<Point2f>(10);
-	cv::Mat debugIntr = cv::Mat(3, 3, CV_64FC1);
+	cv::Mat& debugIntr = cv::Mat(3, 3, CV_64FC1);
 	Eigen::Matrix3f debugIntrEigen = Matrix3f::Zero();
 	std::vector<cv::Point3f> gtmp3d{ {0, 0, 10},{1, 0, 10},{2, 0, 10}, {100, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
 	std::vector<cv::Point3f> mp3d{ {0, 0.3, 10},{1, 1, 10},{2.8, 0, 10}, {95, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
@@ -225,19 +238,27 @@ int main() {
 	GlobalBAOptimizerAngles optimizer = GlobalBAOptimizerAngles();
 	optimizer.optimizeCamerasAndMapPoints(map);
 
-	cout << "PoseFrame0 \n" << map->getKeyFrames()[0]->getPose() << endl;
-	cout << "PoseFrame1 \n" << map->getKeyFrames()[1]->getPose() << endl;
-	Matrix4f relPose = map->getKeyFrames()[0]->getPose().inverse() * map->getKeyFrames()[1]->getPose();
-	Matrix4f gtRelPose = map->getKeyFrames()[0]->getGTPose().inverse() * map->getKeyFrames()[1]->getGTPose();
-	cout << "Relative Pose \n" << relPose << endl;
-	cout << "Relative GT Pose \n" << gtRelPose << endl;
+	//cout << "PoseFrame0 \n" << map->getKeyFrames()[0]->getPose() << endl;
+	//cout << "PoseFrame1 \n" << map->getKeyFrames()[1]->getPose() << endl;
+	//Matrix4f relPose = map->getKeyFrames()[0]->getPose().inverse() * map->getKeyFrames()[1]->getPose();
+	//Matrix4f gtRelPose = map->getKeyFrames()[0]->getGTPose().inverse() * map->getKeyFrames()[1]->getGTPose();
+	//cout << "Relative Pose \n" << relPose << endl;
+	//cout << "Relative GT Pose \n" << gtRelPose << endl;
+	// print out and calculate difference between all relative poses
+	for (int i = 1; i < map->getKeyFrameCount(); i++) {
+		Frame* kf = map->getKeyFrames()[i];
+		Frame* kf_before = map->getKeyFrames()[i - 1];
+		//cout << "pose \n" << kf->getPose() << endl << "gtpose \n" << kf->getGTPose() << endl;
+		Matrix4f relpose = (kf_before->getPose().inverse() * kf->getPose());
+		Matrix4f relGTpose = (kf_before->getGTPose().inverse() * kf->getGTPose());
+		auto diffnorm = (relpose - relGTpose).norm();
+		//cout << i << " relpose \n" << relpose << i << " relGTpose \n" << relGTpose;
+		cout << i << " posedifference " << diffnorm << endl;
+	}
+	//TODO print mappoints and differences
+	// print out optimized mappoints
 
-	if (DEBUG_TOGGLE) {
-		cout << "PoseFrame0 \n" << map->getKeyFrames()[0]->getPose() << endl;
-		cout << "PoseFrame1 \n" << map->getKeyFrames()[1]->getPose() << endl;
-		Matrix4f relPose = debugFrame1->getPose().inverse() * debugFrame2->getPose();
-		cout << "Relative Pose \n" << relPose << endl;
-		cout << "Relative GT Pose \n" << poseBetweenCameras << endl;
+	// what are the GT mappoints? triangulated from GT keypoints?
 
 		cout << "Optimized MapPoints\n" << endl;
 		for (int i = 0; i < debugMap->getMapPointCount(); i++) {
@@ -247,7 +268,7 @@ int main() {
 			cout << "gt    " << gtmp3d[i] << endl;
 		}
 	}
-	*/
+
 	if (TRAJECTORY_TOGGLE){
 		std::cout << "Writing trajectory to file" << std::endl;
 		std::ofstream f(fileNameTrajectory);
@@ -260,10 +281,8 @@ int main() {
 
 		}
 	}
-	// Write trajectory file
-
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
-	SimpleMesh finalMesh = SimpleMesh(*map);
+	SimpleMesh finalMesh = SimpleMesh(map);
 	finalMesh.writeMesh(std::string("mesh.off"));
 	
 	

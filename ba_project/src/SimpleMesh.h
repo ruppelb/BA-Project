@@ -4,7 +4,16 @@
 #include <fstream>
 
 #include "Eigen.h"
+
+#include <pcl/point_types.h>
+#include <pcl/io/pcd_io.h>
+#include <pcl/search/kdtree.h>
+#include <pcl/features/normal_3d.h>
+#include <pcl/surface/gp3.h>
+#include <pcl/surface/poisson.h>
+
 #include "SceneMap.h"
+#include "VirtualSensor.h"
 
 struct Vertex {
 	EIGEN_MAKE_ALIGNED_OPERATOR_NEW
@@ -29,21 +38,32 @@ struct Triangle {
 
 class SimpleMesh {
 public:
-	SimpleMesh() {}
-	//TODO add triangulation	
-	//constructs mesh from scenemap
-	SimpleMesh(SceneMap& smap,float edgeThreshold = 0.01f) {
-		vector<MapPoint*> map_points = smap.getMapPoints();
-		int map_size = map_points.size();
-		m_vertices.resize(map_size);
-		for(int idx=0; idx<map_size; ++idx){
-			Vector3f position = map_points[idx]->getPosition();
-			m_vertices[idx].position = Vector4f(position.x(), position.y(), position.z(), 1.0f); 
-			//no color
-			m_vertices[idx].color = m_vertices[idx].color = Vector4uc(0, 0, 0, 0);
-		}
-	}
 
+void addMockPointsForCube() {
+    // Define the 8 vertices of a cube
+    std::vector<Eigen::Vector4f> cubeVertices;
+    cubeVertices.push_back(Eigen::Vector4f(0.0f, 0.0f, 0.0f, 1.0f));  // Vertex 0
+    cubeVertices.push_back(Eigen::Vector4f(1.0f, 0.0f, 0.0f, 1.0f));  // Vertex 1
+    cubeVertices.push_back(Eigen::Vector4f(1.0f, 1.0f, 0.0f, 1.0f));  // Vertex 2
+    cubeVertices.push_back(Eigen::Vector4f(0.0f, 1.0f, 0.0f, 1.0f));  // Vertex 3
+    cubeVertices.push_back(Eigen::Vector4f(0.0f, 0.0f, 1.0f, 1.0f));  // Vertex 4
+    cubeVertices.push_back(Eigen::Vector4f(1.0f, 0.0f, 1.0f, 1.0f));  // Vertex 5
+    cubeVertices.push_back(Eigen::Vector4f(1.0f, 1.0f, 1.0f, 1.0f));  // Vertex 6
+    cubeVertices.push_back(Eigen::Vector4f(0.0f, 1.0f, 1.0f, 1.0f));  // Vertex 7
+
+    for (const auto& vert : cubeVertices) {
+        Vertex v;
+        v.position = vert;
+        v.color = Vector4uc(255, 255, 255, 255); // White color for simplicity
+        m_vertices.push_back(v);
+    }
+}
+
+	SimpleMesh() {
+		//addMockPointsForCube();
+		//createMeshFromGreedyProjectionTriangulation(); // Now create the mesh from these mock points
+		//writeMesh(std::string("mesh.off")); 
+	}
 	/**
 	 * Constructs a mesh from the current color and depth image.
 	 */
@@ -74,7 +94,7 @@ public:
 		for (unsigned int v = 0; v < sensor.getDepthImageHeight(); ++v) {
 			// For every pixel in a row.
 			for (unsigned int u = 0; u < sensor.getDepthImageWidth(); ++u) {
-				unsigned int idx = v*sensor.getDepthImageWidth() + u; // linearized index
+				unsigned int idx = v * sensor.getDepthImageWidth() + u; // linearized index
 				float depth = depthMap[idx];
 				if (depth == MINF) {
 					m_vertices[idx].position = Vector4f(MINF, MINF, MINF, MINF);
@@ -91,7 +111,7 @@ public:
 					unsigned int vCol = (unsigned int)std::floor(proj.y());
 					if (uCol >= sensor.getColorImageWidth()) uCol = sensor.getColorImageWidth() - 1;
 					if (vCol >= sensor.getColorImageHeight()) vCol = sensor.getColorImageHeight() - 1;
-					unsigned int idxCol = vCol*sensor.getColorImageWidth() + uCol; // linearized index color
+					unsigned int idxCol = vCol * sensor.getColorImageWidth() + uCol; // linearized index color
 																					//unsigned int idxCol = idx; // linearized index color
 
 					// Write color to vertex.
@@ -104,10 +124,10 @@ public:
 		m_triangles.reserve((sensor.getDepthImageHeight() - 1) * (sensor.getDepthImageWidth() - 1) * 2);
 		for (unsigned int i = 0; i < sensor.getDepthImageHeight() - 1; i++) {
 			for (unsigned int j = 0; j < sensor.getDepthImageWidth() - 1; j++) {
-				unsigned int i0 = i*sensor.getDepthImageWidth() + j;
-				unsigned int i1 = (i + 1)*sensor.getDepthImageWidth() + j;
-				unsigned int i2 = i*sensor.getDepthImageWidth() + j + 1;
-				unsigned int i3 = (i + 1)*sensor.getDepthImageWidth() + j + 1;
+				unsigned int i0 = i * sensor.getDepthImageWidth() + j;
+				unsigned int i1 = (i + 1) * sensor.getDepthImageWidth() + j;
+				unsigned int i2 = i * sensor.getDepthImageWidth() + j + 1;
+				unsigned int i3 = (i + 1) * sensor.getDepthImageWidth() + j + 1;
 
 				bool valid0 = m_vertices[i0].position.allFinite();
 				bool valid1 = m_vertices[i1].position.allFinite();
@@ -131,6 +151,185 @@ public:
 			}
 		}
 	}
+
+	SimpleMesh(SceneMap* map, float edgeThreshold = 1.0f) {
+		vector<MapPoint*> map_points = map->getMapPoints();
+		int map_size = map_points.size();
+		m_vertices.resize(map_size);
+		// add vertices
+		for (int idx = 0; idx < map_size; ++idx) {
+			Vector3f position = map_points[idx]->getPosition();
+			// go through map of all observing frames for the map point and check if they are outliers
+			bool isOutlier = false;
+			for (auto& pair : *(map_points[idx]->getObservingKeyframes())) {
+				Frame* frame = pair.first;
+				size_t indexInFrame = pair.second;
+				if (frame->isOutlier(indexInFrame)) {
+					isOutlier = true;
+					break;
+				}
+			}
+
+			// check if outlier and positions for x, y, z smaller than 1 
+			if (!isOutlier) {
+				// scale up to fit with camera sizes
+				m_vertices[idx].position = Vector4f(position.x(), position.y(), position.z(), 1.0f);
+				// get color from related frame
+				m_vertices[idx].color = getColorForMapPoint(map_points[idx]);
+			}
+		}
+
+		// TODO fails, vector out of bounds
+		//createMeshFromGreedyProjectionTriangulation();
+		createMeshFromPoisson();
+
+		// add camera poses
+		for(auto& frame : map->getKeyFrames()){
+			// add camera pose and join with current mesh
+			Matrix4f pose = frame->getPose();
+			SimpleMesh cameraMesh = camera(pose, 0.001f, Vector4uc(255, 0, 0, 255));
+			*this = joinMeshes(*this, cameraMesh);
+		}
+
+	}
+
+	Vector4uc getColorForMapPoint(MapPoint* mapPoint) {
+		Frame* frame = mapPoint->getReferenceFrame(); 
+		// Get the 2D keypoint position for this map point in the frame
+		Vector2f keypointPosition = mapPoint->getCorresponding2DKeyPointPosition(frame);
+
+		// Access the color image from the frame
+		cv::Mat colorImage = frame->getColor();
+
+		// Ensure the keypoint position is within the image bounds
+		if (keypointPosition.x() >= 0 && keypointPosition.x() < colorImage.cols &&
+			keypointPosition.y() >= 0 && keypointPosition.y() < colorImage.rows) {
+			// Retrieve the color at the keypoint position
+			cv::Vec3b color = colorImage.at<cv::Vec3b>(cv::Point(keypointPosition.x(), keypointPosition.y()));
+			// Convert the color to Vector4uc format and return
+			return Vector4uc(color[0], color[1], color[2], 255); // Assuming full opacity
+		} else {
+			// Return a default color (e.g., black) if the position is out of bounds
+			return Vector4uc(0, 0, 0, 255);
+		}
+	}
+
+	void createMeshFromGreedyProjectionTriangulation(){
+		// add triangles using poisson surface reconstrunction
+		// approach adapted from here: https://pcl.readthedocs.io/projects/tutorials/en/latest/greedy_projection.html
+		pcl::PointCloud<pcl::PointXYZ>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZ>);
+
+		// Convert your map points to pcl::PointXYZ format
+		for (const auto& vertex : m_vertices) {
+			cloud->push_back(pcl::PointXYZ(vertex.position.x(), vertex.position.y(), vertex.position.z()));
+		}
+
+		// Normal estimation*
+		pcl::NormalEstimation<pcl::PointXYZ, pcl::Normal> n;
+		pcl::PointCloud<pcl::Normal>::Ptr normals (new pcl::PointCloud<pcl::Normal>);
+		pcl::search::KdTree<pcl::PointXYZ>::Ptr tree (new pcl::search::KdTree<pcl::PointXYZ>);
+		tree->setInputCloud (cloud);
+		n.setInputCloud (cloud);
+		n.setSearchMethod (tree);
+		n.setKSearch (20);
+		n.compute (*normals);
+
+		// Concatenate the XYZ and normal fields*
+		pcl::PointCloud<pcl::PointNormal>::Ptr cloud_with_normals (new pcl::PointCloud<pcl::PointNormal>);
+		pcl::concatenateFields (*cloud, *normals, *cloud_with_normals);
+
+		// Create search tree*
+		pcl::search::KdTree<pcl::PointNormal>::Ptr tree2 (new pcl::search::KdTree<pcl::PointNormal>);
+		tree2->setInputCloud (cloud_with_normals);
+
+		// Initialize objects
+		pcl::GreedyProjectionTriangulation<pcl::PointNormal> gp3;
+		pcl::PolygonMesh triangles;
+
+		// Set the maximum distance between connected points (maximum edge length)
+		gp3.setSearchRadius (25);
+
+		// Set typical values for the parameters
+		gp3.setMu (2.5);
+		gp3.setMaximumNearestNeighbors (100);
+		gp3.setMaximumSurfaceAngle(M_PI/4); // 45 degrees
+		gp3.setMinimumAngle(M_PI/18); // 10 degrees
+		gp3.setMaximumAngle(2*M_PI/3); // 120 degrees
+		gp3.setNormalConsistency(false);
+
+		// Get result
+		gp3.setInputCloud (cloud_with_normals);
+		gp3.setSearchMethod (tree2);
+		gp3.reconstruct (triangles);
+
+		// print size of polygon 
+		std::cout << "Number of polygons: " << triangles.polygons.size() << std::endl;
+		// Iterate over each polygon in the PCL mesh
+		for (const auto& polygon : triangles.polygons) {
+			
+			if (polygon.vertices.size() >= 3) {
+				// Add each face to the SimpleMesh
+				// check if vertices are valid
+				if(isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], 4.0f)){
+					this->addFace(polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]);
+				}
+			}
+		}
+	}
+
+
+	void createMeshFromPoisson(){
+		// add triangles using poisson surface reconstrunction
+		// approach adapted from here: https://pcl.readthedocs.io/projects/tutorials/en/latest/greedy_projection.html
+		pcl::PointCloud<pcl::PointXYZ>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZ>);
+
+		// Convert your map points to pcl::PointXYZ format
+		for (const auto& vertex : m_vertices) {
+			cloud->push_back(pcl::PointXYZ(vertex.position.x(), vertex.position.y(), vertex.position.z()));
+		}
+
+		// Normal estimation*
+		pcl::NormalEstimation<pcl::PointXYZ, pcl::Normal> n;
+		pcl::PointCloud<pcl::Normal>::Ptr normals (new pcl::PointCloud<pcl::Normal>);
+		pcl::search::KdTree<pcl::PointXYZ>::Ptr tree (new pcl::search::KdTree<pcl::PointXYZ>);
+		tree->setInputCloud (cloud);
+		n.setInputCloud (cloud);
+		n.setSearchMethod (tree);
+		n.setKSearch (20);
+		n.compute (*normals);
+
+		// Concatenate the XYZ and normal fields*
+		pcl::PointCloud<pcl::PointNormal>::Ptr cloud_with_normals (new pcl::PointCloud<pcl::PointNormal>);
+		pcl::concatenateFields (*cloud, *normals, *cloud_with_normals);
+
+		pcl::Poisson<pcl::PointNormal> poisson;
+		poisson.setDepth(9); // You can adjust this parameter
+		pcl::PolygonMesh triangles;
+
+		// Set the input cloud
+		poisson.setInputCloud(cloud_with_normals);
+
+		// Perform reconstruction
+		poisson.reconstruct(triangles);
+		
+
+		// print size of polygon 
+		std::cout << "Number of polygons: " << triangles.polygons.size() << std::endl;
+		// Iterate over each polygon in the PCL mesh
+		 
+		 
+		for (const pcl::Vertices& polygon : triangles.polygons) {
+			
+			if (polygon.vertices.size() >= 3) {
+				// Add each face to the SimpleMesh
+				// check if vertices are valid
+				if(isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], 4.0f)){
+					this->addFace(polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]);
+				}
+			}
+		}
+	}
+
 
 	void clear() {
 		m_vertices.clear();
@@ -348,7 +547,7 @@ public:
 	 * Generates a camera object with a given pose.
 	 */
 	static SimpleMesh camera(const Matrix4f& cameraPose, float scale = 1.f, Vector4uc color = { 255, 0, 0, 255 }) {
-		SimpleMesh mesh;
+		SimpleMesh mesh = SimpleMesh();
 		Matrix4f cameraToWorld = cameraPose.inverse();
 
 		// These are precomputed values for sphere aproximation.
@@ -422,6 +621,36 @@ public:
 private:
 	std::vector<Vertex> m_vertices;
 	std::vector<Triangle> m_triangles;
+
+
+	float distance(Vertex& a, Vertex& b)
+	{
+		return sqrt(pow(a.position.x() - b.position.x(), 2) +
+					pow(a.position.y() - b.position.y(), 2) +
+					pow(a.position.z() - b.position.z(), 2));
+	}
+
+	bool isTriangleValid(Vertex& a, Vertex& b, Vertex& c, float threshold)
+	{
+		// Check if all vertices are valid
+		if (a.position.x() == MINF || a.position.y() == MINF || a.position.z() == MINF ||
+			b.position.x() == MINF || b.position.y() == MINF || b.position.z() == MINF ||
+			c.position.x() == MINF || c.position.y() == MINF || c.position.z() == MINF)
+		{
+			return false;
+		}
+
+		// Check distances with Euclidean norm
+		if (distance(a, b) > threshold || 
+			distance(b, c) > threshold || 
+			distance(c, a) > threshold)
+		{
+			return false;
+		}
+
+		return true;
+	}
+
 
 	/**
 	 * Returns a rotation that transforms vector vA into vector vB.

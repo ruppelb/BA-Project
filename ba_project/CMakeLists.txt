@@ -12,6 +12,11 @@ set(Ceres_DIR ${LIBRARY_DIR}/Ceres/lib/cmake/Ceres CACHE PATH "Path to installed
 set(OpenCV_DIR ${LIBRARY_DIR}/opencv)
 set(Flann_INCLUDE_DIR ${LIBRARY_DIR}/Flann-1.8.4/ CACHE PATH "Path to Flann source folder")
 
+
+set(PCL_DIR ${LIBRARY_DIR}/PCL-1.12.0/cmake)
+set(PCL_INCLUDE_DIR ${LIBRARY_DIR}/PCL-1.12.0/include/pcl-1.12/pcl)
+set(PCL_LIBRARY_DIR ${LIBRARY_DIR}/PCL-1.12.0/lib)
+
 # Use pre-compiled libraries on Windows
 if(WIN32)
     if(CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -32,45 +37,58 @@ find_package(glog REQUIRED)
 get_target_property(GLOG_DLL_PATH_DEBUG glog::glog IMPORTED_LOCATION_DEBUG)
 get_target_property(GLOG_DLL_PATH_RELEASE glog::glog IMPORTED_LOCATION_RELEASE)
 find_package(OpenCV REQUIRED)
+find_package(PCL 1.12 REQUIRED) 
 
 add_definitions("-D_DISABLE_EXTENDED_ALIGNED_STORAGE")
 
 set(HEADER_FILES 
-    Eigen.h 
-    SimpleMesh.h 
-    PointCloud.h 
-    VirtualSensor.h 
-    FreeImageHelper.h
-    FeatureProcessor.h
-    Frame.h
-    MapPoint.h
-    SceneMap.h
-    Optimizer.h
-    Initializer.h
-    SfMHelper.h
+    src/Eigen.h 
+    src/SimpleMesh.h 
+    src/PointCloud.h 
+    src/VirtualSensor.h 
+    src/FreeImageHelper.h
+    src/FeatureProcessor.h
+    src/Frame.h
+    src/MapPoint.h
+    src/SceneMap.h
+    src/Optimizer.h
+    src/Initializer.h
+    src/SfMHelper.h
 )
 
 set(SOURCE_FILES 
-    FreeImageHelper.cpp
-    FeatureProcessor.cpp
-    Frame.cpp
-    MapPoint.cpp
-    SceneMap.cpp
-    Initializer.cpp
-    SfMHelper.cpp
-    Optimizer.cpp
+    src/FreeImageHelper.cpp
+    src/FeatureProcessor.cpp
+    src/Frame.cpp
+    src/MapPoint.cpp
+    src/SceneMap.cpp
+    src/Initializer.cpp
+    src/SfMHelper.cpp
+    src/Optimizer.cpp
 )
+link_directories(${PCL_LIBRARY_DIR} ${FreeImage_LIBRARY_DIR})
+add_executable(ba_project src/main.cpp ${HEADER_FILES} ${SOURCE_FILES})
+target_link_libraries(ba_project ceres ${PCL_LIBRARIES} freeimage Eigen3::Eigen ${OpenCV_LIBS})
+target_include_directories(ba_project PUBLIC ${PCL_INCLUDE_DIR} ${EIGEN3_INCLUDE_DIR} ${FreeImage_INCLUDE_DIR} ${Flann_INCLUDE_DIR} ${OpenCV_INCLUDE_DIRS})
 
-link_directories(${FreeImage_LIBRARY_DIR})
-add_executable(ba_project main.cpp ${HEADER_FILES} ${SOURCE_FILES})
-target_link_libraries(ba_project ceres freeimage Eigen3::Eigen ${OpenCV_LIBS})
-target_include_directories(ba_project PUBLIC ${EIGEN3_INCLUDE_DIR} ${FreeImage_INCLUDE_DIR} ${Flann_INCLUDE_DIR} ${OpenCV_INCLUDE_DIRS})
 
 # On Windows copy dll to executable folder
 if(WIN32)
     # Visual Studio properties
     set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT ba_project)
     set_property(TARGET ba_project PROPERTY VS_DEBUGGER_WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/)
+
+    # copies all files (.dll and .exe) to the build folder from "3dsmc_project\libs\PCL-1.12.0\bin" and "3dsmc_project\libs\PCL-1.12.0\3rdParty\VTK\bin"
+    add_custom_command(
+        TARGET ba_project POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${LIBRARY_DIR}/PCL-1.12.0/bin/"
+                ${CMAKE_BINARY_DIR})
+    add_custom_command(
+        TARGET ba_project POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${LIBRARY_DIR}/PCL-1.12.0/3rdParty/VTK/bin/"
+                ${CMAKE_BINARY_DIR})
 
     # On Windows copy dll to executable folder
     add_custom_command(TARGET ba_project POST_BUILD
@@ -90,3 +108,6 @@ if(WIN32)
             ${CMAKE_BINARY_DIR}
 	)
 endif(WIN32)
+
+# list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
+# include(googletest)

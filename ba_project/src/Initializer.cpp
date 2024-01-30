@@ -1,5 +1,7 @@
 #include "Initializer.h"
 
+using namespace cv;
+
 Initializer::Initializer(Frame* refFrame, InitType type, SceneMap* sceneMap, SfMHelper* sfmHelper)
 	:m_refFrame(refFrame),m_type(type),m_sceneMap(sceneMap), m_sfMHelper(sfmHelper)
 {}

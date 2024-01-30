@@ -1,6 +1,6 @@
-#pragma once
-
 #include "Optimizer.h"
+
+using namespace cv;
 
 //the same functions for all Opimizers
 void BAOptimizer::removeOutlier(Frame* frame) {

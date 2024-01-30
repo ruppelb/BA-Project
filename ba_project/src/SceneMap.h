@@ -1,21 +1,29 @@
 #pragma once
 
-#include <vector>
+#include <set>
 #include "Eigen.h"
 #include "MapPoint.h"
 #include "Frame.h"
+
 
 using namespace std;
 
 //holds all keyframes (with cameras?) and mappoints
 class SceneMap {
 protected:
-	vector<Frame*> m_keyframes;
-	vector<MapPoint*> m_mapPoints;
+	struct cmp {
+		bool operator() (Frame* a, Frame* b) const {
+			return a->getID() < b->getID();
+		}
+	};
+
+	std::set<Frame*,cmp> m_keyframes;
+	std::set<MapPoint*> m_mapPoints;
 public:
 	SceneMap();
 	void addKeyFrame(Frame* frame);
 	void addMapPoint(MapPoint* point);
+	void eraseMapPoint(MapPoint* point);
 	std::vector<Frame*> getKeyFrames();
 	std::vector<MapPoint*> getMapPoints();
 	std::vector<float> getMutableCameraForFrame(Frame& frame);

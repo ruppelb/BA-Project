@@ -60,9 +60,9 @@ void addMockPointsForCube() {
 }
 
 	SimpleMesh() {
-		addMockPointsForCube();
-		createMeshFromGreedyProjectionTriangulation(); // Now create the mesh from these mock points
-		writeMesh(std::string("mesh.off")); 
+		//addMockPointsForCube();
+		//createMeshFromGreedyProjectionTriangulation(); // Now create the mesh from these mock points
+		//writeMesh(std::string("mesh.off")); 
 	}
 	/**
 	 * Constructs a mesh from the current color and depth image.
@@ -184,12 +184,12 @@ void addMockPointsForCube() {
 		createMeshFromPoisson();
 
 		// add camera poses
-		//for(auto& frame : map->getKeyFrames()){
-		//	// add camera pose and join with current mesh
-		//	Matrix4f pose = frame->getPose();
-		//	SimpleMesh cameraMesh = camera(pose, 0.001f, Vector4uc(255, 0, 0, 255));
-		//	*this = joinMeshes(*this, cameraMesh);
-		//}
+		for(auto& frame : map->getKeyFrames()){
+			// add camera pose and join with current mesh
+			Matrix4f pose = frame->getPose();
+			SimpleMesh cameraMesh = camera(pose, 0.001f, Vector4uc(255, 0, 0, 255));
+			*this = joinMeshes(*this, cameraMesh);
+		}
 
 	}
 
@@ -316,18 +316,18 @@ void addMockPointsForCube() {
 		// print size of polygon 
 		std::cout << "Number of polygons: " << triangles.polygons.size() << std::endl;
 		// Iterate over each polygon in the PCL mesh
-		// 
-		// 
-		//for (const pcl::Vertices& polygon : triangles.polygons) {
-		//	
-		//	if (polygon.vertices.size() >= 3) {
-		//		// Add each face to the SimpleMesh
-		//		// check if vertices are valid
-		//		if(isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], 4.0f)){
-		//			this->addFace(polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]);
-		//		}
-		//	}
-		//}
+		 
+		 
+		for (const pcl::Vertices& polygon : triangles.polygons) {
+			
+			if (polygon.vertices.size() >= 3) {
+				// Add each face to the SimpleMesh
+				// check if vertices are valid
+				if(isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], 4.0f)){
+					this->addFace(polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]);
+				}
+			}
+		}
 	}
 
 
@@ -547,7 +547,7 @@ void addMockPointsForCube() {
 	 * Generates a camera object with a given pose.
 	 */
 	static SimpleMesh camera(const Matrix4f& cameraPose, float scale = 1.f, Vector4uc color = { 255, 0, 0, 255 }) {
-		SimpleMesh mesh;
+		SimpleMesh mesh = SimpleMesh();
 		Matrix4f cameraToWorld = cameraPose.inverse();
 
 		// These are precomputed values for sphere aproximation.

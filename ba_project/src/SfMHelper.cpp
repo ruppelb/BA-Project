@@ -623,7 +623,7 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2,
 
     // Convert 4D points to 3D
     for (int i = 0; i < points4D.cols; ++i) {
-        Point3d pt;
+        Point3f pt;
         pt.x = points4D.at<float>(0, i) / points4D.at<float>(3, i);
         pt.y = points4D.at<float>(1, i) / points4D.at<float>(3, i);
         pt.z = points4D.at<float>(2, i) / points4D.at<float>(3, i);

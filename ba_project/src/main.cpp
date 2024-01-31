@@ -140,11 +140,10 @@ int main() {
 		// Estimate pose of currentFrame
 		sfMHelper->estimatePose(currentFrame);
 		*/
-
+		
 		Matrix4f pose = Matrix4f::Identity();
 		sfMHelper->recoverPose(lastFrame, currentFrame, &matches, pose);
 		currentFrame->setPose(lastFrame->getPose()* pose);
-		
 
 		// After we set the pose for the new camera, we can triangulate points that were not recorded yet
 		for (auto& match : matches) {

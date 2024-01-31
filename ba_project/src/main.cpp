@@ -16,19 +16,21 @@
 #define DISPLAY_DEPTH 0
 #define DISPLAY_MATCHES 0
 #define DEBUG_TOGGLE 0
-#define PROCESSED_FRAMES 10
+#define PROCESSED_FRAMES 500
 
 using namespace std;
 using namespace cv;
 
 int main() {
-	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/");
+	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/"); DatasetName datasetname = DatasetName::FreiburgXYZ;
+	//std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_teddy/"); DatasetName datasetname = DatasetName::FreiburgTeddy;
 	std::string filenameBaseOut = std::string("mesh_");
+
 
 	// Load video
 	std::cout << "Initialize virtual sensor..." << std::endl;
 	VirtualSensor sensor;
-	if (!sensor.init(filenameIn)) {
+	if (!sensor.init(filenameIn, datasetname)) {
 		std::cout << "Failed to initialize the sensor!\nCheck file path!" << std::endl;
 		return -1;
 	}
@@ -188,6 +190,7 @@ int main() {
 
 		lastLastPose = lastFrame->getPose();
 		lastFrame = currentFrame;
+		//i = i +10;
 		i++;
 	}
 

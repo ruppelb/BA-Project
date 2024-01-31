@@ -10,6 +10,8 @@
 
 typedef unsigned char BYTE;
 
+enum DatasetName { FreiburgXYZ, FreiburgTeddy, ReplicaRoom };
+
 // reads sensor files according to https://vision.in.tum.de/data/datasets/rgbd-dataset/file_formats
 class VirtualSensor {
 public:
@@ -21,42 +23,48 @@ public:
 		SAFE_DELETE_ARRAY(m_colorFrame);
 	}
 
-	bool init(const std::string& datasetDir) {
+	bool init(const std::string& datasetDir, const DatasetName datasetname) {
 		m_baseDir = datasetDir;
+		
+		if (datasetname == DatasetName::FreiburgXYZ || datasetname == DatasetName::FreiburgTeddy) {
 
-		// Read filename lists
-		if (!readFileList(datasetDir + "depth.txt", m_filenameDepthImages, m_depthImagesTimeStamps)) return false;
-		if (!readFileList(datasetDir + "rgb.txt", m_filenameColorImages, m_colorImagesTimeStamps)) return false;
+			// Read filename lists
+			if (!readFileList(datasetDir + "depth.txt", m_filenameDepthImages, m_depthImagesTimeStamps)) return false;
+			if (!readFileList(datasetDir + "rgb.txt", m_filenameColorImages, m_colorImagesTimeStamps)) return false;
 
-		// Read tracking
-		if (!readTrajectoryFile(datasetDir + "groundtruth.txt", m_trajectory, m_trajectoryTimeStamps)) return false;
+			// Read tracking
+			if (!readTrajectoryFile(datasetDir + "groundtruth.txt", m_trajectory, m_trajectoryTimeStamps)) return false;
 
-		if (m_filenameDepthImages.size() != m_filenameColorImages.size()) return false;
+			if (datasetname != DatasetName::FreiburgTeddy) {
+				if (m_filenameDepthImages.size() != m_filenameColorImages.size()) return false;
+			}
 
-		// Image resolutions
-		m_colorImageWidth = 640;
-		m_colorImageHeight = 480;
-		m_depthImageWidth = 640;
-		m_depthImageHeight = 480;
+			// Image resolutions
+			m_colorImageWidth = 640;
+			m_colorImageHeight = 480;
+			m_depthImageWidth = 640;
+			m_depthImageHeight = 480;
 
-		// Intrinsics
-		m_colorIntrinsics << 525.0f, 0.0f, 319.5f,
-			0.0f, 525.0f, 239.5f,
-			0.0f, 0.0f, 1.0f;
+			// Intrinsics
+			m_colorIntrinsics << 525.0f, 0.0f, 319.5f,
+				0.0f, 525.0f, 239.5f,
+				0.0f, 0.0f, 1.0f;
 
-		m_depthIntrinsics = m_colorIntrinsics;
+			m_depthIntrinsics = m_colorIntrinsics;
 
-		m_colorExtrinsics.setIdentity();
-		m_depthExtrinsics.setIdentity();
+			m_colorExtrinsics.setIdentity();
+			m_depthExtrinsics.setIdentity();
 
-		m_depthFrame = new float[m_depthImageWidth * m_depthImageHeight];
-		for (unsigned int i = 0; i < m_depthImageWidth * m_depthImageHeight; ++i) m_depthFrame[i] = 0.5f;
+			m_depthFrame = new float[m_depthImageWidth * m_depthImageHeight];
+			for (unsigned int i = 0; i < m_depthImageWidth * m_depthImageHeight; ++i) m_depthFrame[i] = 0.5f;
 
-		m_colorFrame = new BYTE[4 * m_colorImageWidth * m_colorImageHeight];
-		for (unsigned int i = 0; i < 4 * m_colorImageWidth * m_colorImageHeight; ++i) m_colorFrame[i] = 255;
+			m_colorFrame = new BYTE[4 * m_colorImageWidth * m_colorImageHeight];
+			for (unsigned int i = 0; i < 4 * m_colorImageWidth * m_colorImageHeight; ++i) m_colorFrame[i] = 255;
 
 
-		m_currentIdx = -1;
+			m_currentIdx = -1;
+		}
+
 		return true;
 	}
 

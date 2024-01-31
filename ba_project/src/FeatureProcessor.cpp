@@ -10,7 +10,7 @@ bool FeatureProcessor::init(FeatureType type, bool drawMatches, bool drawFeature
 	m_drawFeatures = drawFeatures;
 	m_drawMatches = drawMatches;
 	if(m_drawFeatures) cv::namedWindow("Features", cv::WindowFlags::WINDOW_AUTOSIZE);
-	if(m_drawMatches) cv::namedWindow("Matches", cv::WindowFlags::WINDOW_AUTOSIZE);
+	if(m_drawMatches) cv::namedWindow("Matches", cv::WindowFlags::WINDOW_NORMAL);
 	if (type == SURF) {
 		//init surf detector
 		int minHessian = 400;
@@ -76,10 +76,12 @@ vector<cv::DMatch> FeatureProcessor::matchFeatures(Frame* frame1, Frame* frame2,
 				Scalar::all(-1), std::vector<char>(), DrawMatchesFlags::NOT_DRAW_SINGLE_POINTS);
 
 			//-- Show detected matches
+			int windowWidth = frame1->getColor().cols;
+			int windowHeight = frame1->getColor().rows / 2;
+			cv::resizeWindow("Matches", windowWidth, windowHeight);
 			imshow("Matches", img_matches);
 			waitKey();
 		}
-		//TODO return number of matches and/or the matches itself; what is needed for further processing?
 		//cout << "#Matches: " << unique_matches.size() << endl;
 		return unique_matches;
 	}

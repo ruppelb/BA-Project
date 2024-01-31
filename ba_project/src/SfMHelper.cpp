@@ -90,10 +90,9 @@ void SfMHelper::estimatePoseUsingBA(Frame* frame)
     cout << "Optimized Pose \n" << frame->getPose() << endl;
 }
 
-Vector3f SfMHelper::triangulatePoint(cv::Mat projMatrix1,
-                                    cv::Mat projMatrix2,
-                                    cv::Point2f point1,
-                                    cv::Point2f point2) {
+bool SfMHelper::triangulatePoint(Frame* frame1, Frame* frame2, cv::Point2f point1, cv::Point2f point2, Vector3f& out) {
+    cv::Mat projMatrix1 = getCVProjectionMatrix(frame1);
+    cv::Mat projMatrix2 = getCVProjectionMatrix(frame2);
     cv::Point3d outPoint;
 
     std::vector<cv::Point2f> points1 = {point1};
@@ -107,7 +106,13 @@ Vector3f SfMHelper::triangulatePoint(cv::Mat projMatrix1,
     outPoint.y = points4D.at<float>(1, 0) / points4D.at<float>(3, 0);
     outPoint.z = points4D.at<float>(2, 0) / points4D.at<float>(3, 0);
 
-    return Eigen::Vector3f(outPoint.x, outPoint.y, outPoint.z);;
+    out = Eigen::Vector3f(outPoint.x, outPoint.y, outPoint.z);
+
+    //sanity check
+    Vector3f camCoord1 = (frame1->getPose().inverse() * out.homogeneous()).hnormalized();
+    Vector3f camCoord2 = (frame2->getPose().inverse() * out.homogeneous()).hnormalized();
+
+    return camCoord1.z() > 0. && camCoord2.z() > 0.;
 }
 
 
@@ -223,14 +228,12 @@ void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* 
         }
     }
     
-    cv::Mat frameProj = getCVProjectionMatrix(frame);
     int triaCount = 0;
     int fusedCount = 0;
     int transferredToFrame = 0;
     int transferredToNeighbor = 0;
     for (int i = 0; i < allNeighbors.size(); i++) {
         Frame* neighbor = allNeighbors[i];
-        cv::Mat neighborProj = getCVProjectionMatrix(neighbor);
 
         //compute matches
         std::vector<cv::DMatch> matches = fp->matchFeatures(frame, neighbor);
@@ -248,15 +251,17 @@ void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* 
                 //no points associated => triangulate new point
                 if (!frameMP && !neighborMP) {
                     
-                    Vector3f newMPpos = triangulatePoint(frameProj, neighborProj, frame->getKeypoint(indFrame)->pt, neighbor->getKeypoint(indNeighbor)->pt);
-                    MapPoint* newMP = new MapPoint(newMPpos, frame, indFrame);
-                    newMP->addObservation(neighbor, indNeighbor);
+                    Vector3f newMPpos;
+                    if (triangulatePoint(frame,neighbor, frame->getKeypoint(indFrame)->pt, neighbor->getKeypoint(indNeighbor)->pt, newMPpos)) {
+                        MapPoint* newMP = new MapPoint(newMPpos, frame, indFrame);
+                        newMP->addObservation(neighbor, indNeighbor);
 
-                    frame->addAssociatedMapPoint(indFrame, newMP);
-                    neighbor->addAssociatedMapPoint(indNeighbor, newMP);
+                        frame->addAssociatedMapPoint(indFrame, newMP);
+                        neighbor->addAssociatedMapPoint(indNeighbor, newMP);
 
-                    map->addMapPoint(newMP);
-                    triaCount++;
+                        map->addMapPoint(newMP);
+                        triaCount++;
+                    }
                 }
                 else if (!frameMP && neighborMP) {
 
@@ -318,6 +323,8 @@ void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* 
                 }
                 else {
                     //both points associated => fuse map points: keep point with more observations and transfer observations to other
+                    //std::cout << "Distance: " << (frameMP->getPosition() - neighborMP->getPosition()).norm() << endl;
+                    //TODO: Before fuse check descriptor distance, viewing direction compatible and spatial distance and fuse based on results
                     if (frameMP->getNumObserved() > neighborMP->getNumObserved()) {
                         if (neighborMP->fuse(frameMP)) {
                             map->eraseMapPoint(neighborMP);

@@ -209,7 +209,7 @@ public:
     void optimizeCameraPose(Frame* frame);
 private:
     void configureSolverMO(ceres::Solver::Options& options);
-    void prepareConstraints(Frame* frame, const std::vector<MapPoint*>& points,
+    void prepareConstraints(Frame* frame, const std::vector<MapPoint*>& points, bool useHuberLoss,
         ceres::Problem& problem, Matrix<double, 3, 4>& optimizedExtr, std::map<MapPoint*,
         Vector3d>& optimizedPoints) const;
 };
@@ -223,6 +223,6 @@ public:
 private:
     void configureSolverMO(ceres::Solver::Options& options);
     void prepareConstraints(Frame* frame, const std::vector<MapPoint*>& points,
-        ceres::Problem& problem, Matrix<double, 6, 1>& optimizedExtr, std::map<MapPoint*,
+        bool useHuberLoss, ceres::Problem& problem, Matrix<double, 6, 1>& optimizedExtr, std::map<MapPoint*,
         Vector3d>& optimizedPoints) const;
 };

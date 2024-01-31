@@ -18,10 +18,7 @@ public:
 
     void estimatePose(Frame* frame);
 
-    Eigen::Vector3f triangulatePoint(cv::Mat projMatrix1,
-                             cv::Mat projMatrix2,
-                             cv::Point2f point1,
-                             cv::Point2f point2);
+    bool triangulatePoint(Frame* frame1, Frame* frame2, cv::Point2f point1,cv::Point2f point2, Eigen::Vector3f& out);
 
     bool recoverPose(Frame* frame1, Frame* frame2, std::vector<cv::DMatch> *matches, Matrix4f& pose);
 

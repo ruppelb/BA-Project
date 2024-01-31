@@ -98,7 +98,7 @@ void addMockPointsForCube() {
 			// check if outlier and positions for x, y, z smaller than 1 
 			if (!isOutlier) {
 				// skip too large coordinates
-				if (abs(position.x()) <= 100. && abs(position.y()) <= 100. && abs(position.z()) <= 100.) {
+				if (abs(position.x()) <= 10. && abs(position.y()) <= 10. && abs(position.z()) <= 10.) {
 
 					Vertex newVertex;
 					newVertex.position = Vector4f(position.x(), position.y(), position.z(), 1.0f);

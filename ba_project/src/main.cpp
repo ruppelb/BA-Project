@@ -16,7 +16,7 @@
 #define DISPLAY_DEPTH 0
 #define DISPLAY_MATCHES 0
 #define DEBUG_TOGGLE 0
-#define PROCESSED_FRAMES 500
+#define PROCESSED_FRAMES 100
 
 using namespace std;
 using namespace cv;
@@ -113,6 +113,10 @@ int main() {
 					delete initer;
 					initer = static_cast<Initializer*>(NULL);
 				}
+				else {
+					SimpleMesh initMesh = SimpleMesh(map);
+					initMesh.writeMesh(std::string("mesh_init.off"));
+				}
 				lastLastPose = initialFrame->getPose();
 			}
 			lastFrame = currentFrame;
@@ -134,19 +138,19 @@ int main() {
 			}
 		}
 
-		/*
+		
 		//Set initial pose based on constant speed assumption
 		//Alternatively: lastFrame->getPose() * lastLastPose.inverse() * lastFrame->getPose()
 		currentFrame->setPose(sfMHelper->getPoseFromConstantSpeed(map));
 		
 		// Estimate pose of currentFrame
 		sfMHelper->estimatePose(currentFrame);
-		*/
-
+		
+		/*
 		Matrix4f pose = Matrix4f::Identity();
 		sfMHelper->recoverPose(lastFrame, currentFrame, &matches, pose);
 		currentFrame->setPose(lastFrame->getPose()* pose);
-		
+		*/
 
 		// After we set the pose for the new camera, we can triangulate points that were not recorded yet
 		for (auto& match : matches) {
@@ -157,22 +161,24 @@ int main() {
 				if (!lastFrame->isOutlier(match.queryIdx) && !currentFrame->isOutlier(match.trainIdx)) {
 					//triangulate only if both points are no outliers
 
-					Eigen::Vector3f newPoint = sfMHelper->triangulatePoint(sfMHelper->getCVProjectionMatrix(lastFrame),
-						sfMHelper->getCVProjectionMatrix(currentFrame),
+					Eigen::Vector3f newPoint;
+					if (sfMHelper->triangulatePoint(lastFrame, currentFrame,
 						lastFrame->getKeypoint(match.queryIdx)->pt,
-						currentFrame->getKeypoint(match.trainIdx)->pt);
+						currentFrame->getKeypoint(match.trainIdx)->pt, newPoint)) {
 
-					// Create new MapPoint
-					MapPoint* newMapPoint = new MapPoint(newPoint, lastFrame, match.queryIdx);
+						// Create new MapPoint
+						MapPoint* newMapPoint = new MapPoint(newPoint, lastFrame, match.queryIdx);
 
-					// Add other frame as observation
-					newMapPoint->addObservation(currentFrame, match.trainIdx);
+						// Add other frame as observation
+						newMapPoint->addObservation(currentFrame, match.trainIdx);
 
-					// Add newMapPoint reference to both frames
-					lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
-					currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
+						// Add newMapPoint reference to both frames
+						lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
+						currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
 
-					map->addMapPoint(newMapPoint);
+						map->addMapPoint(newMapPoint);
+
+					}
 				}
 			}
 		}
@@ -181,6 +187,11 @@ int main() {
 		// TODO: Select which frames become keyframes
 		map->addKeyFrame(currentFrame);
 
+		/*
+		SimpleMesh iterationMesh = SimpleMesh(map);
+		std::string name = "mesh_" + std::to_string(i) + ".off";
+		iterationMesh.writeMesh(name);
+		*/
 
 		//create covisibility graph
 		currentFrame->updateCovisibilityGraph();
@@ -271,7 +282,7 @@ int main() {
 
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
 	SimpleMesh finalMesh = SimpleMesh(map);
-	finalMesh.writeMesh(std::string("mesh.off"));
+	finalMesh.writeMesh(std::string("mesh_final.off"));
 	
 	
 	cv::destroyAllWindows();

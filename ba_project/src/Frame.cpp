@@ -1,7 +1,7 @@
 #include "Frame.h"
 #include <opencv2/core/eigen.hpp>
 
-Frame::Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp, int frameID, const double &timeStamp)
+Frame::Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp, int frameID, double timeStamp)
 	:m_pose(Matrix4f::Identity()),m_depth(depth),m_color(color),m_gtPose(gtPose),m_intrinsics(intrinsics),m_fp(fp),m_frameID(frameID),m_timeStamp(timeStamp)
 {
 	m_fp->detectFeatures(this);
@@ -151,6 +151,11 @@ bool Frame::isOutlier(int index)
 int Frame::getID()
 {
 	return m_frameID;
+}
+
+double Frame::getTimeStamp()
+{
+	return m_timeStamp;
 }
 
 void Frame::addCovisibilityFrame(Frame* pKF, const int& weight)

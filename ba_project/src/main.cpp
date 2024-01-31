@@ -20,15 +20,16 @@
 #define DISPLAY_MATCHES 0
 #define DEBUG_TOGGLE 0
 #define PROCESSED_FRAMES 10
-#define TRAJECTORY_TOGGLE 1
+#define TRAJECTORY_TOGGLE 1 
 
 
 using namespace std;
+using namespace cv;
 
 int main() {
 	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/");
 	std::string filenameBaseOut = std::string("mesh_");
-
+	std::string fileNameTrajectory = std::string("estimatedPoses.txt");
 	// Load video
 	std::cout << "Initialize virtual sensor..." << std::endl;
 	VirtualSensor sensor;
@@ -47,16 +48,18 @@ int main() {
 	//use new to make an object with dynamic storage duration regardless of the scope
 	Frame* initialFrame = nullptr;
 	Frame* lastFrame = nullptr;
+	Matrix4f lastLastPose = Matrix4f::Identity();
 
 	// the current map where all processed Keyframes and MapPoints should be stored
 	SceneMap* map = new SceneMap();
 	Initializer* initer = static_cast<Initializer*>(NULL);
 
 	SfMHelper* sfMHelper = new SfMHelper();
-
+	
+	int frameCounter = -1;
 	int i = 0;
-	while (sensor.processNextFrame() && i < 100) {
-
+	while (sensor.processNextFrame() && i < PROCESSED_FRAMES) {
+		frameCounter++;
 		cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
 
 		if (DISPLAY_COLOR) {
@@ -89,8 +92,7 @@ int main() {
 			}
 			cv::waitKey(1);
 		}
-
-		Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor,frameCounter ,sensor.getTimeStamp());
+			Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor,frameCounter ,sensor.getTimeStamp());
 
 		if (!initialized) {
 			if (!initer) {
@@ -151,7 +153,7 @@ int main() {
 		// After we set the pose for the new camera, we can triangulate points that were not recorded yet
 		for (auto& match : matches) {
 			MapPoint* mapPoint = lastFrame->getMapPoint(match.queryIdx);
-			if (!mapPoint) {
+			if (!mapPoint && !lastFrame->isOutlier(match.queryIdx)) {
 				// Match does not exist, so we need to create a new MapPoint and add it to both frames
 				// Triangulate new 3D point
 				if (!lastFrame->isOutlier(match.queryIdx) && !currentFrame->isOutlier(match.trainIdx)) {
@@ -180,15 +182,22 @@ int main() {
 		// Add frame to scene
 		// TODO: Select which frames become keyframes
 		map->addKeyFrame(currentFrame);
+		//create covisibility graph
+		currentFrame->updateCovisibilityGraph();
+
+		//Search points in neighbor keyframes
+		sfMHelper->searchInNeighbors(currentFrame,&featureProcessor, map);
+
+		lastLastPose = lastFrame->getPose();
 
 		lastFrame = currentFrame;
 		i++;
 	}
-
+	/*
 	// DEBUG testing with own synthetic data
 	std::vector<Point2f> p1 = std::vector<Point2f>(10);
 	std::vector<Point2f> p2 = std::vector<Point2f>(10);
-	cv::Mat& debugIntr = cv::Mat(3, 3, CV_64FC1);
+	cv::Mat debugIntr = cv::Mat(3, 3, CV_64FC1);
 	Eigen::Matrix3f debugIntrEigen = Matrix3f::Zero();
 	std::vector<cv::Point3f> gtmp3d{ {0, 0, 10},{1, 0, 10},{2, 0, 10}, {100, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
 	std::vector<cv::Point3f> mp3d{ {0, 0.3, 10},{1, 1, 10},{2.8, 0, 10}, {95, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
@@ -230,7 +239,7 @@ int main() {
 		map = debugMap;
 	}
 	//DEBUG END
-
+	*/
 	cout << "PoseFrame0 \n" << map->getKeyFrames()[0]->getPose() << endl;
 
 	//after processing each frame call the GlobalBAOptimizer
@@ -260,7 +269,7 @@ int main() {
 
 	// what are the GT mappoints? triangulated from GT keypoints?
 
-		cout << "Optimized MapPoints\n" << endl;
+	/*	cout << "Optimized MapPoints\n" << endl;
 		for (int i = 0; i < debugMap->getMapPointCount(); i++) {
 			cout << "MapPoint " << i << endl;
 			cout << "start " << mp3d[i] << endl;
@@ -268,16 +277,21 @@ int main() {
 			cout << "gt    " << gtmp3d[i] << endl;
 		}
 	}
-
+*/
 	if (TRAJECTORY_TOGGLE){
 		std::cout << "Writing trajectory to file" << std::endl;
 		std::ofstream f(fileNameTrajectory);
 	       if (!f.is_open()) return false;
 		for(int i=0; i < map->getKeyFrameCount(); i++){
-			//Eigen::Quarternion q();
+			Frame* cur = map->getKeyFrames()[i];
+			Matrix4f pose = cur->getPose().inverse();
+			Matrix3f Rot = pose.block(0,0,3,3);
+			//camera center
+			Vector3f t = pose.block(0,3,3,1);
+			Eigen::Quaternionf q(Rot);
+			//std::cout << t << std::endl;
+			f << setprecision(4) << fixed << cur->getTimeStamp() << " " << t.x() << " " << t.y() << " " << t.z() << " " << q.x() << " " << q.y() << " " << q.z() << " " << q.w() << std::endl;
 
-
-			//f << cur.getTimeStamp() << " " <<  q.x() << " " << q.y() << " " << q.z() << " " << q.w() << std::endl;
 
 		}
 	}

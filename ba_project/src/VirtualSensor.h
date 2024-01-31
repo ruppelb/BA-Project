@@ -154,7 +154,7 @@ public:
 
 	//get timestamp	
 	double getTimeStamp() {
-		return m_depthImagesTimeStamps[m_currentIdx];
+		return m_trajectoryTimeStamps[m_currentIdx];
 	}
 
 private:

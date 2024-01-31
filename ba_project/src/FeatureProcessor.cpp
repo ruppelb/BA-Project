@@ -21,13 +21,13 @@ bool FeatureProcessor::init(FeatureType type, bool drawMatches, bool drawFeature
 }
 
 void FeatureProcessor::preprocessFrame(Frame* frame) {
-	//convert to RGBA
+	//convert to RGB
 	cv::Mat cvt;
-	cvtColor(frame->getColor(), cvt, cv::COLOR_BGRA2RGBA);
+	cvtColor(frame->getColor(), cvt, cv::COLOR_BGRA2RGB);
 
 	//subtract mean intenstity
 	cv::Scalar meanIntensity = cv::mean(cvt);
-	meanIntensity[3] = 0; //discard alpha
+	//meanIntensity[3] = 0; //discard alpha
 
 	frame->setColor(cvt - meanIntensity);
 }

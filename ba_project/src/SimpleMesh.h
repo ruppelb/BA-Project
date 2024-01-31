@@ -64,98 +64,22 @@ void addMockPointsForCube() {
 		//createMeshFromGreedyProjectionTriangulation(); // Now create the mesh from these mock points
 		//writeMesh(std::string("mesh.off")); 
 	}
-	/**
-	 * Constructs a mesh from the current color and depth image.
-	 */
-	SimpleMesh(VirtualSensor& sensor, const Matrix4f& cameraPose, float edgeThreshold = 0.01f) {
-		// Get ptr to the current depth frame.
-		// Depth is stored in row major (get dimensions via sensor.GetDepthImageWidth() / GetDepthImageHeight()).
-		float* depthMap = sensor.getDepth();
-		// Get ptr to the current color frame.
-		// Color is stored as RGBX in row major (4 byte values per pixel, get dimensions via sensor.GetColorImageWidth() / GetColorImageHeight()).
-		BYTE* colorMap = sensor.getColorRGBX();
-
-		// Get depth intrinsics.
-		Matrix3f depthIntrinsics = sensor.getDepthIntrinsics();
-		float fovX = depthIntrinsics(0, 0);
-		float fovY = depthIntrinsics(1, 1);
-		float cX = depthIntrinsics(0, 2);
-		float cY = depthIntrinsics(1, 2);
-
-		// Compute inverse depth extrinsics.
-		Matrix4f depthExtrinsicsInv = sensor.getDepthExtrinsics().inverse();
-
-		// Compute inverse camera pose (mapping from camera CS to world CS).
-		Matrix4f cameraPoseInverse = cameraPose.inverse();
-
-		// Compute vertices with back-projection.
-		m_vertices.resize(sensor.getDepthImageWidth() * sensor.getDepthImageHeight());
-		// For every pixel row.
-		for (unsigned int v = 0; v < sensor.getDepthImageHeight(); ++v) {
-			// For every pixel in a row.
-			for (unsigned int u = 0; u < sensor.getDepthImageWidth(); ++u) {
-				unsigned int idx = v * sensor.getDepthImageWidth() + u; // linearized index
-				float depth = depthMap[idx];
-				if (depth == MINF) {
-					m_vertices[idx].position = Vector4f(MINF, MINF, MINF, MINF);
-					m_vertices[idx].color = Vector4uc(0, 0, 0, 0);
-				}
-				else {
-					// Back-projection and tranformation to world space.
-					m_vertices[idx].position = cameraPoseInverse * depthExtrinsicsInv * Vector4f((u - cX) / fovX * depth, (v - cY) / fovY * depth, depth, 1.0f);
-
-					// Project position to color map.
-					Vector3f proj = sensor.getColorIntrinsics() * (sensor.getColorExtrinsics() * cameraPose * m_vertices[idx].position).block<3, 1>(0, 0);
-					proj /= proj.z(); // dehomogenization
-					unsigned int uCol = (unsigned int)std::floor(proj.x());
-					unsigned int vCol = (unsigned int)std::floor(proj.y());
-					if (uCol >= sensor.getColorImageWidth()) uCol = sensor.getColorImageWidth() - 1;
-					if (vCol >= sensor.getColorImageHeight()) vCol = sensor.getColorImageHeight() - 1;
-					unsigned int idxCol = vCol * sensor.getColorImageWidth() + uCol; // linearized index color
-																					//unsigned int idxCol = idx; // linearized index color
-
-					// Write color to vertex.
-					m_vertices[idx].color = Vector4uc(colorMap[4 * idxCol + 0], colorMap[4 * idxCol + 1], colorMap[4 * idxCol + 2], colorMap[4 * idxCol + 3]);
-				}
-			}
-		}
-
-		// Compute triangles (faces).
-		m_triangles.reserve((sensor.getDepthImageHeight() - 1) * (sensor.getDepthImageWidth() - 1) * 2);
-		for (unsigned int i = 0; i < sensor.getDepthImageHeight() - 1; i++) {
-			for (unsigned int j = 0; j < sensor.getDepthImageWidth() - 1; j++) {
-				unsigned int i0 = i * sensor.getDepthImageWidth() + j;
-				unsigned int i1 = (i + 1) * sensor.getDepthImageWidth() + j;
-				unsigned int i2 = i * sensor.getDepthImageWidth() + j + 1;
-				unsigned int i3 = (i + 1) * sensor.getDepthImageWidth() + j + 1;
-
-				bool valid0 = m_vertices[i0].position.allFinite();
-				bool valid1 = m_vertices[i1].position.allFinite();
-				bool valid2 = m_vertices[i2].position.allFinite();
-				bool valid3 = m_vertices[i3].position.allFinite();
-
-				if (valid0 && valid1 && valid2) {
-					float d0 = (m_vertices[i0].position - m_vertices[i1].position).norm();
-					float d1 = (m_vertices[i0].position - m_vertices[i2].position).norm();
-					float d2 = (m_vertices[i1].position - m_vertices[i2].position).norm();
-					if (edgeThreshold > d0 && edgeThreshold > d1 && edgeThreshold > d2)
-						addFace(i0, i1, i2);
-				}
-				if (valid1 && valid2 && valid3) {
-					float d0 = (m_vertices[i3].position - m_vertices[i1].position).norm();
-					float d1 = (m_vertices[i3].position - m_vertices[i2].position).norm();
-					float d2 = (m_vertices[i1].position - m_vertices[i2].position).norm();
-					if (edgeThreshold > d0 && edgeThreshold > d1 && edgeThreshold > d2)
-						addFace(i1, i3, i2);
-				}
-			}
-		}
-	}
 
 	SimpleMesh(SceneMap* map, float edgeThreshold = 1.0f) {
 		vector<MapPoint*> map_points = map->getMapPoints();
 		int map_size = map_points.size();
-		m_vertices.resize(map_size);
+		//m_vertices.resize(map_size);
+		int countZero = 0;
+		int countOutlier = 0;
+
+		//for computing bounding volume	
+		float x_max = FLT_MIN;
+		float x_min = FLT_MAX;
+		float y_max = FLT_MIN;
+		float y_min = FLT_MAX;
+		float z_max = FLT_MIN;
+		float z_min = FLT_MAX;
+
 		// add vertices
 		for (int idx = 0; idx < map_size; ++idx) {
 			Vector3f position = map_points[idx]->getPosition();
@@ -166,31 +90,89 @@ void addMockPointsForCube() {
 				size_t indexInFrame = pair.second;
 				if (frame->isOutlier(indexInFrame)) {
 					isOutlier = true;
+					countOutlier++;
 					break;
 				}
 			}
 
 			// check if outlier and positions for x, y, z smaller than 1 
 			if (!isOutlier) {
-				// scale up to fit with camera sizes
-				m_vertices[idx].position = Vector4f(position.x(), position.y(), position.z(), 1.0f);
-				// get color from related frame
-				m_vertices[idx].color = getColorForMapPoint(map_points[idx]);
+				// skip too large coordinates
+				if (abs(position.x()) <= 10. && abs(position.y()) <= 10. && abs(position.z()) <= 10.) {
+
+					Vertex newVertex;
+					newVertex.position = Vector4f(position.x(), position.y(), position.z(), 1.0f);
+					// get color from reference frame
+					newVertex.color = getColorForMapPoint(map_points[idx]);
+
+					m_vertices.push_back(newVertex);
+					m_xs.push_back(position.x());
+					m_ys.push_back(position.y());
+					m_zs.push_back(position.z());
+
+					if (position.x() < x_min) {
+						x_min = position.x();
+					}
+					if (position.y() < y_min) {
+						y_min = position.y();
+					}
+					if (position.z() < z_min) {
+						z_min = position.z();
+					}
+					if (position.x() > x_max) {
+						x_max = position.x();
+					}
+					if (position.y() > y_max) {
+						y_max = position.y();
+					}
+					if (position.z() > z_max) {
+						z_max = position.z();
+					}
+				}
 			}
+		}
+		cout << "#Outlier: " << countOutlier << endl;
+		cout << "#MapPoints: " << map_size << endl;
+		
+		cout << "X min: " << x_min << " max: " << x_max << endl;
+		cout << "Y min: " << y_min << " max: " << y_max << endl;
+		cout << "Z min: " << z_min << " max: " << z_max << endl;
+		
+		Vector3f maxVec, minVec;
+		maxVec << x_max, y_max, z_max;
+		minVec << x_min, y_min, z_min;
+
+		Vector3f size = maxVec - minVec;
+		Vector3f center = (maxVec + minVec) * 0.5;
+		
+		//scale so that smallest dimension is between 0.0 an 1.0
+		float isoScale = fminf(fminf(size.x(), size.y()), size.z());
+		isoScale = isoScale > 0.0 ? 1.0 / isoScale : 1.0;
+		Matrix3f scale = Matrix3f::Identity();
+		scale = scale * isoScale;
+		cout << scale << endl;
+		Matrix4f normalizeMat = Matrix4f::Identity();
+		normalizeMat.block(0, 0, 3, 3) = scale;
+		normalizeMat.block(0, 3, 3, 1) = -center;
+		cout << normalizeMat << endl;
+		
+		//normalize vertices
+		for (int i = 0; i < m_vertices.size(); i++) {
+			m_vertices[i].position = (normalizeMat * m_vertices[i].position).hnormalized().homogeneous();
 		}
 
 		// TODO fails, vector out of bounds
 		//createMeshFromGreedyProjectionTriangulation();
-		createMeshFromPoisson();
-
+		//createMeshFromPoisson();
+		
+		
 		// add camera poses
-		for(auto& frame : map->getKeyFrames()){
+		for (auto& frame : map->getKeyFrames()) {
 			// add camera pose and join with current mesh
 			Matrix4f pose = frame->getPose();
-			SimpleMesh cameraMesh = camera(pose, 0.001f, Vector4uc(255, 0, 0, 255));
-			*this = joinMeshes(*this, cameraMesh);
+			SimpleMesh cameraMesh = camera(normalizeMat, pose, 0.001f, Vector4uc(255, 0, 0, 255));
+			*this = joinMeshes(cameraMesh, *this);
 		}
-
 	}
 
 	Vector4uc getColorForMapPoint(MapPoint* mapPoint) {
@@ -205,12 +187,17 @@ void addMockPointsForCube() {
 		if (keypointPosition.x() >= 0 && keypointPosition.x() < colorImage.cols &&
 			keypointPosition.y() >= 0 && keypointPosition.y() < colorImage.rows) {
 			// Retrieve the color at the keypoint position
-			cv::Vec3b color = colorImage.at<cv::Vec3b>(cv::Point(keypointPosition.x(), keypointPosition.y()));
+
+			//pixel coordinates are subpixel, so we have to extract subpixel value
+			cv::Mat interpolated;
+			cv::getRectSubPix(colorImage, cv::Size(1, 1), cv::Point2f(keypointPosition.x(), keypointPosition.y()), interpolated);
+			cv::Vec3b color = interpolated.at<cv::Vec3b>(0, 0);
+
 			// Convert the color to Vector4uc format and return
 			return Vector4uc(color[0], color[1], color[2], 255); // Assuming full opacity
 		} else {
 			// Return a default color (e.g., black) if the position is out of bounds
-			return Vector4uc(0, 0, 0, 255);
+			return Vector4uc(0, 255, 255, 128);
 		}
 	}
 
@@ -270,8 +257,10 @@ void addMockPointsForCube() {
 			if (polygon.vertices.size() >= 3) {
 				// Add each face to the SimpleMesh
 				// check if vertices are valid
-				if(isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], 4.0f)){
-					this->addFace(polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]);
+				if (polygon.vertices[0] < m_vertices.size() && polygon.vertices[1] < m_vertices.size() && polygon.vertices[2] < m_vertices.size()) {
+					if (isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], 4.0f)) {
+						this->addFace(polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]);
+					}
 				}
 			}
 		}
@@ -284,7 +273,8 @@ void addMockPointsForCube() {
 		pcl::PointCloud<pcl::PointXYZ>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZ>);
 
 		// Convert your map points to pcl::PointXYZ format
-		for (const auto& vertex : m_vertices) {
+		for (int i = 0; i < m_vertices.size(); i++) {
+			Vertex vertex = m_vertices[i];
 			cloud->push_back(pcl::PointXYZ(vertex.position.x(), vertex.position.y(), vertex.position.z()));
 		}
 
@@ -317,17 +307,21 @@ void addMockPointsForCube() {
 		std::cout << "Number of polygons: " << triangles.polygons.size() << std::endl;
 		// Iterate over each polygon in the PCL mesh
 		 
-		 
-		for (const pcl::Vertices& polygon : triangles.polygons) {
-			
+		int countFaces = 0;
+		for (int i = 0; i < triangles.polygons.size(); i++) {
+			pcl::Vertices& polygon = triangles.polygons[i];
 			if (polygon.vertices.size() >= 3) {
 				// Add each face to the SimpleMesh
 				// check if vertices are valid
-				if(isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], 4.0f)){
-					this->addFace(polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]);
+				if (polygon.vertices[0] < m_vertices.size() && polygon.vertices[1] < m_vertices.size() && polygon.vertices[2] < m_vertices.size()) {
+					if (isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], 4.0f)) {
+						this->addFace(polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]);
+						countFaces++;
+					}
 				}
 			}
 		}
+		cout << "#Faces added: " << countFaces << endl;
 	}
 
 
@@ -450,15 +444,19 @@ void addMockPointsForCube() {
 		outFile << "COFF" << std::endl;
 		outFile << m_vertices.size() << " " << m_triangles.size() << " 0" << std::endl;
 
+		int count = 0;
 		// Save vertices.
 		for (unsigned int i = 0; i < m_vertices.size(); i++) {
 			const auto& vertex = m_vertices[i];
-			if (vertex.position.allFinite())
-				outFile << vertex.position.x() << " " << vertex.position.y() << " " << vertex.position.z() << " "
-				<< int(vertex.color.x()) << " " << int(vertex.color.y()) << " " << int(vertex.color.z()) << " " << int(vertex.color.w()) << std::endl;
-			else
+			if (vertex.position.allFinite()) {
+				outFile << vertex.position.x() << " " << vertex.position.y() << " " << vertex.position.z() << " " << int(vertex.color.x()) << " " << int(vertex.color.y()) << " " << int(vertex.color.z()) << " " << int(vertex.color.w()) << std::endl;
+			}else {
+				count++;
 				outFile << "0.0 0.0 0.0 0 0 0 0" << std::endl;
+			}
 		}
+
+		std::cout << "Num Invalid: " << count << endl;
 
 		// Save faces.
 		for (unsigned int i = 0; i < m_triangles.size(); i++) {
@@ -546,9 +544,9 @@ void addMockPointsForCube() {
 	/**
 	 * Generates a camera object with a given pose.
 	 */
-	static SimpleMesh camera(const Matrix4f& cameraPose, float scale = 1.f, Vector4uc color = { 255, 0, 0, 255 }) {
+	static SimpleMesh camera(const Matrix4f& normalizeMat,const Matrix4f& cameraPose, double scale = 1.f, Vector4uc color = { 255, 0, 0, 255 }) {
 		SimpleMesh mesh = SimpleMesh();
-		Matrix4f cameraToWorld = cameraPose.inverse();
+		Matrix4f cameraToWorld = cameraPose;
 
 		// These are precomputed values for sphere aproximation.
 		std::vector<double> vertexComponents = { 25, 25, 0, -50, 50, 100, 49.99986, 49.9922, 99.99993, -24.99998, 25.00426, 0.005185, 
@@ -558,7 +556,9 @@ void addMockPointsForCube() {
 		// Add vertices.
 		for (int i = 0; i < 8; ++i) {
 			Vertex v;
-			v.position = cameraToWorld * Vector4f{ scale * float(vertexComponents[3 * i + 0]), scale * float(vertexComponents[3 * i + 1]), scale * float(vertexComponents[3 * i + 2]), 1.f };
+			Vector4f camCords;
+			camCords << (float)(scale * vertexComponents[3 * i + 0]), (float)(scale * vertexComponents[3 * i + 1]), (float)(scale * vertexComponents[3 * i + 2]), 1.f;
+			v.position = (normalizeMat * cameraToWorld * camCords).hnormalized().homogeneous();
 			v.color = color;
 			mesh.addVertex(v);
 		}
@@ -621,6 +621,9 @@ void addMockPointsForCube() {
 private:
 	std::vector<Vertex> m_vertices;
 	std::vector<Triangle> m_triangles;
+	std::vector<float> m_xs;
+	std::vector<float> m_ys;
+	std::vector<float> m_zs;
 
 
 	float distance(Vertex& a, Vertex& b)

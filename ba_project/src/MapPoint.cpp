@@ -16,7 +16,7 @@ MapPoint::MapPoint(Vector3f worldPosition, Frame* observingFrame, size_t indexIn
 
 Vector2f MapPoint::getCorresponding2DKeyPointPosition(Frame* frame) {
 	size_t mapPointIndexInFrame = m_observingKeyframes.find(frame)->second;
-	Point2f point = frame->getKeypoints()[mapPointIndexInFrame].pt;
+	Point2f point = frame->getKeypoint(mapPointIndexInFrame)->pt;
 
 	return Vector2f(point.x, point.y);
 }

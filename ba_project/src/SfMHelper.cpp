@@ -90,9 +90,13 @@ void SfMHelper::estimatePoseUsingBA(Frame* frame)
     cout << "Optimized Pose \n" << frame->getPose() << endl;
 }
 
-bool SfMHelper::triangulatePoint(Frame* frame1, Frame* frame2, cv::Point2f point1, cv::Point2f point2, Vector3f& out) {
-    cv::Mat projMatrix1 = getCVProjectionMatrix(frame1);
-    cv::Mat projMatrix2 = getCVProjectionMatrix(frame2);
+bool SfMHelper::triangulatePoint(Frame* query, Frame* train, cv::DMatch match, Vector3f& out) {
+
+    cv::Point2f point1 = query->getKeypoint(match.queryIdx)->pt;
+    cv::Point2f point2 = train->getKeypoint(match.trainIdx)->pt;
+    
+    cv::Mat projMatrix1 = getCVProjectionMatrix(query);
+    cv::Mat projMatrix2 = getCVProjectionMatrix(train);
     cv::Point3d outPoint;
 
     std::vector<cv::Point2f> points1 = {point1};
@@ -109,10 +113,32 @@ bool SfMHelper::triangulatePoint(Frame* frame1, Frame* frame2, cv::Point2f point
     out = Eigen::Vector3f(outPoint.x, outPoint.y, outPoint.z);
 
     //sanity check
-    Vector3f camCoord1 = (frame1->getPose().inverse() * out.homogeneous()).hnormalized();
-    Vector3f camCoord2 = (frame2->getPose().inverse() * out.homogeneous()).hnormalized();
+    //check if in front of both cams
+    Vector3f camCoord1 = (query->getPose().inverse() * out.homogeneous()).hnormalized();
+    Vector3f camCoord2 = (train->getPose().inverse() * out.homogeneous()).hnormalized();
 
-    return camCoord1.z() > 0. && camCoord2.z() > 0.;
+    if (camCoord1.z() <= 0. && camCoord2.z() <= 0.)
+        return false;
+
+
+    //check distance between projected triangulated and initial points
+    float chiThresh = 5.991;
+    float sigmaFactor = 1.2;
+    float invSigmaP1 = 1.0 / pow(1.2, query->getKeypoint(match.queryIdx)->octave);
+    float invSigmaP2 = 1.0 / pow(1.2, train->getKeypoint(match.trainIdx)->octave);
+
+    Vector2f pixel1 = (query->getIntrinsics() * camCoord1).hnormalized();
+    Vector2f pixel2 = (train->getIntrinsics() * camCoord2).hnormalized();
+    Vector2f point1E = Vector2f(point1.x, point1.y);
+    Vector2f point2E = Vector2f(point2.x, point2.y);
+
+    float squaredDist1 = (pixel1 - point1E).norm();
+    float squaredDist2 = (pixel2 - point2E).norm();
+
+    float chiSquare1 = squaredDist1 * invSigmaP1;
+    float chiSquare2 = squaredDist2 * invSigmaP2;
+
+    return chiSquare1 <= chiThresh && chiSquare2 <= chiThresh;
 }
 
 
@@ -252,7 +278,7 @@ void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* 
                 if (!frameMP && !neighborMP) {
                     
                     Vector3f newMPpos;
-                    if (triangulatePoint(frame,neighbor, frame->getKeypoint(indFrame)->pt, neighbor->getKeypoint(indNeighbor)->pt, newMPpos)) {
+                    if (triangulatePoint(frame,neighbor, match, newMPpos)) {
                         MapPoint* newMP = new MapPoint(newMPpos, frame, indFrame);
                         newMP->addObservation(neighbor, indNeighbor);
 

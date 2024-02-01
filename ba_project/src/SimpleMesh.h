@@ -72,14 +72,8 @@ void addMockPointsForCube() {
 		int countZero = 0;
 		int countOutlier = 0;
 
-		//for computing bounding volume	
-		float x_max = FLT_MIN;
-		float x_min = FLT_MAX;
-		float y_max = FLT_MIN;
-		float y_min = FLT_MAX;
-		float z_max = FLT_MIN;
-		float z_min = FLT_MAX;
-
+		std::vector<Vertex> inlier;
+		std::vector<float> distances;
 		// add vertices
 		for (int idx = 0; idx < map_size; ++idx) {
 			Vector3f position = map_points[idx]->getPosition();
@@ -97,48 +91,102 @@ void addMockPointsForCube() {
 
 			// check if outlier and positions for x, y, z smaller than 1 
 			if (!isOutlier) {
-				// skip too large coordinates
-				if (abs(position.x()) <= 10. && abs(position.y()) <= 10. && abs(position.z()) <= 10.) {
-
-					Vertex newVertex;
-					newVertex.position = Vector4f(position.x(), position.y(), position.z(), 1.0f);
-					// get color from reference frame
-					newVertex.color = getColorForMapPoint(map_points[idx]);
-
-					m_vertices.push_back(newVertex);
-					m_xs.push_back(position.x());
-					m_ys.push_back(position.y());
-					m_zs.push_back(position.z());
-
-					if (position.x() < x_min) {
-						x_min = position.x();
-					}
-					if (position.y() < y_min) {
-						y_min = position.y();
-					}
-					if (position.z() < z_min) {
-						z_min = position.z();
-					}
-					if (position.x() > x_max) {
-						x_max = position.x();
-					}
-					if (position.y() > y_max) {
-						y_max = position.y();
-					}
-					if (position.z() > z_max) {
-						z_max = position.z();
-					}
-				}
+				// get color from reference frame
+				Vertex v;
+				v.position = Vector4f(position.x(), position.y(), position.z(), 1.0);
+				v.color =  getColorForMapPoint(map_points[idx]);
+				inlier.push_back(v);
+				float dist = position.norm();
+				distances.push_back(dist);
 			}
 		}
 		cout << "#Outlier: " << countOutlier << endl;
-		cout << "#MapPoints: " << map_size << endl;
-		
-		cout << "X min: " << x_min << " max: " << x_max << endl;
-		cout << "Y min: " << y_min << " max: " << y_max << endl;
-		cout << "Z min: " << z_min << " max: " << z_max << endl;
+		cout << "#Inlier: " << map_size - countOutlier << endl;
+
+		//filter out largest values
+		std::vector<float> dist_sorted(distances);
+		std::sort(dist_sorted.begin(), dist_sorted.end());
+		float max_dist = dist_sorted[std::floor(dist_sorted.size() * 0.95)];
+
+		//for computing bounding volume	
+		float x_max = FLT_MIN;
+		float x_min = FLT_MAX;
+		float y_max = FLT_MIN;
+		float y_min = FLT_MAX;
+		float z_max = FLT_MIN;
+		float z_min = FLT_MAX;
+
+		for (int i = 0; i < inlier.size(); i++) {
+			Vertex v = inlier[i];
+			if (distances[i] <= max_dist) {
+				m_vertices.push_back(v);
+
+				if (v.position.x() < x_min) {
+					x_min = v.position.x();
+				}
+				if (v.position.y() < y_min) {
+					y_min = v.position.y();
+				}
+				if (v.position.z() < z_min) {
+					z_min = v.position.z();
+				}
+				if (v.position.x() > x_max) {
+					x_max = v.position.x();
+				}
+				if (v.position.y() > y_max) {
+					y_max = v.position.y();
+				}
+				if (v.position.z() > z_max) {
+					z_max = v.position.z();
+				}
+			}
+		}
+
+		std::cout << "After filtering: " <<  m_vertices.size() << endl;
+
+		/*
+		//remove outliers with pcl
+		cout << "#Before stat filter: " << cloud->points.size() << endl;
+		pcl::PCLPointCloud2::Ptr cloud2(new pcl::PCLPointCloud2());
+		pcl::toPCLPointCloud2(*cloud, *cloud2);
+		pcl::PCLPointCloud2::Ptr cloud_filtered(new pcl::PCLPointCloud2());
+
+		pcl::StatisticalOutlierRemoval<pcl::PCLPointCloud2> sor;
+		sor.setInputCloud(cloud2);
+		sor.setMeanK(4);
+		sor.setKeepOrganized(false);
+		sor.setStddevMulThresh(0.0000000000001);
+		sor.filter(*cloud_filtered);
+		pcl::PointCloud<pcl::PointXYZRGB>::Ptr cloud_out(new pcl::PointCloud<pcl::PointXYZRGB>);
+		pcl::fromPCLPointCloud2(*cloud_filtered, *cloud_out);
+		*/
+		/*
+		m_xs.push_back(position.x());
+		m_ys.push_back(position.y());
+		m_zs.push_back(position.z());
+
+		std::sort(m_xs.begin(), m_xs.end());
+		std::sort(m_ys.begin(), m_ys.end());
+		std::sort(m_zs.begin(), m_zs.end());
+
+		int minIndex = std::ceil(m_xs.size() * 0.025);
+		int maxIndex = std::floor(m_xs.size() * 0.975);
+		float x_min = m_xs[minIndex];
+		float x_max = m_xs[maxIndex];
+		float y_min = m_ys[minIndex];
+		float y_max = m_ys[maxIndex];
+		float z_min = m_zs[minIndex];
+		float z_max = m_zs[maxIndex];
+		cout << "Selected max x: " << x_max << " y: " << y_max << " z: " << z_max << endl;
+		cout << "Selected min x: " << x_min << " y: " << y_min << " z: " << z_min << endl;
+
+		//sort out vertices with too large values
+			if (pos.x() <= x_max && pos.x() >= x_min && pos.y() <= y_max && pos.y() >= y_min && pos.z() <= z_max && pos.z() >= z_min) {
+						}
+		*/
 		
 		Vector3f maxVec, minVec;
+
 		maxVec << x_max, y_max, z_max;
 		minVec << x_min, y_min, z_min;
 
@@ -154,7 +202,6 @@ void addMockPointsForCube() {
 		Matrix4f normalizeMat = Matrix4f::Identity();
 		normalizeMat.block(0, 0, 3, 3) = scale;
 		normalizeMat.block(0, 3, 3, 1) = -center;
-		cout << normalizeMat << endl;
 		
 		//normalize vertices
 		for (int i = 0; i < m_vertices.size(); i++) {
@@ -170,7 +217,7 @@ void addMockPointsForCube() {
 		for (auto& frame : map->getKeyFrames()) {
 			// add camera pose and join with current mesh
 			Matrix4f pose = frame->getPose();
-			SimpleMesh cameraMesh = camera(normalizeMat, pose, 0.001f, Vector4uc(255, 0, 0, 255));
+			SimpleMesh cameraMesh = camera(normalizeMat, pose,(1.0 / isoScale) * 0.001, Vector4uc(255, 0, 0, 255));
 			*this = joinMeshes(cameraMesh, *this);
 		}
 	}
@@ -573,7 +620,7 @@ void addMockPointsForCube() {
 			Vertex v;
 			Vector4f camCords;
 			camCords << (float)(scale * vertexComponents[3 * i + 0]), (float)(scale * vertexComponents[3 * i + 1]), (float)(scale * vertexComponents[3 * i + 2]), 1.f;
-			v.position = (normalizeMat * cameraToWorld * camCords).hnormalized().homogeneous();
+			v.position = ((normalizeMat * cameraToWorld) * camCords).hnormalized().homogeneous();
 			v.color = color;
 			mesh.addVertex(v);
 		}

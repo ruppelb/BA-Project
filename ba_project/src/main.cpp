@@ -16,19 +16,22 @@
 #define DISPLAY_DEPTH 0
 #define DISPLAY_MATCHES 0
 #define DEBUG_TOGGLE 0
-#define PROCESSED_FRAMES 10
+#define PROCESSED_FRAMES 100
 
 using namespace std;
 using namespace cv;
 
 int main() {
-	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/");
+	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/"); DatasetName datasetname = DatasetName::FreiburgXYZ;
+	//std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_teddy/"); DatasetName datasetname = DatasetName::FreiburgTeddy;
+	//std::string filenameIn = std::string("../../data/Replica/Replica/room0/"); DatasetName datasetname = DatasetName::ReplicaRoom;
 	std::string filenameBaseOut = std::string("mesh_");
+	
 
 	// Load video
 	std::cout << "Initialize virtual sensor..." << std::endl;
 	VirtualSensor sensor;
-	if (!sensor.init(filenameIn)) {
+	if (!sensor.init(filenameIn, datasetname)) {
 		std::cout << "Failed to initialize the sensor!\nCheck file path!" << std::endl;
 		return -1;
 	}
@@ -51,144 +54,155 @@ int main() {
 	SfMHelper* sfMHelper = new SfMHelper(EstimationType::BA);
 
 	int frameCounter = -1;
-	int i = 0;
-	while (sensor.processNextFrame() && i < PROCESSED_FRAMES) {
-		frameCounter++;
-		cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
+	for (int i = 0; sensor.processNextFrame() && i < PROCESSED_FRAMES; i++) {
+		if (i % 1 == 0) {
+			frameCounter++;
+			cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
 
-		if (DISPLAY_COLOR) {
-			cv::namedWindow("Color Image", cv::WindowFlags::WINDOW_AUTOSIZE);
-			if (!colorImg.data)
-			{
-				printf("No color image data \n");
-			}
-			else {
-				cv::Mat convImg;
-				cv::cvtColor(colorImg, convImg, cv::COLOR_BGRA2RGBA);
-				cv::imshow("Color Image", convImg);
-			}
-			cv::waitKey(1);
-		}
-
-		cv::Mat depthImg = cv::Mat(sensor.getDepthImageHeight(), sensor.getDepthImageWidth(), CV_32FC1, sensor.getDepth());
-
-		if (DISPLAY_DEPTH) {
-			cv::namedWindow("Depth Image", cv::WindowFlags::WINDOW_AUTOSIZE);
-			if (!depthImg.data) {
-				printf("No depth image data \n");
-			}
-			else {
-				cv::Mat convImg;
-				depthImg.convertTo(convImg, CV_8UC1);
-				convImg *= 10.0;
-				cv::imshow("Depth Image", convImg);
-
-			}
-			cv::waitKey(1);
-		}
-
-		Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor,frameCounter);
-
-		if (!initialized) {
-			if (!initer) {
-				cout << "Creating Initializer" << endl;
-				//create initializer and set first frame 
-				initialFrame = currentFrame;
-				initer = new Initializer(initialFrame, Standard, map, sfMHelper);
-				initialFrame->setPose(Matrix4f::Identity());
-			}
-			else {
-				std::vector<DMatch> matches = featureProcessor.matchFeatures(initialFrame, currentFrame);
-
-				if (matches.size() > 100) {
-					cout << "Initializing" << endl;
-					initialized = initer->initialize(currentFrame, matches);
+			if (DISPLAY_COLOR) {
+				cv::namedWindow("Color Image", cv::WindowFlags::WINDOW_AUTOSIZE);
+				if (!colorImg.data)
+				{
+					printf("No color image data \n");
 				}
-
-				if (!initialized) {
-					cout << "Resetting Initializer" << endl;
-					delete initialFrame;
-					delete initer;
-					initer = static_cast<Initializer*>(NULL);
+				else {
+					cv::Mat convImg;
+					cv::cvtColor(colorImg, convImg, cv::COLOR_BGRA2RGBA);
+					cv::imshow("Color Image", convImg);
 				}
-				lastLastPose = initialFrame->getPose();
+				cv::waitKey(1);
 			}
+
+			cv::Mat depthImg = cv::Mat(sensor.getDepthImageHeight(), sensor.getDepthImageWidth(), CV_32FC1, sensor.getDepth());
+
+			if (DISPLAY_DEPTH) {
+				cv::namedWindow("Depth Image", cv::WindowFlags::WINDOW_AUTOSIZE);
+				if (!depthImg.data) {
+					printf("No depth image data \n");
+				}
+				else {
+					cv::Mat convImg;
+					depthImg.convertTo(convImg, CV_8UC1);
+					convImg *= 10.0;
+					cv::imshow("Depth Image", convImg);
+
+				}
+				cv::waitKey(1);
+			}
+
+			Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor,frameCounter);
+
+			if (!initialized) {
+				if (!initer) {
+					cout << "Creating Initializer" << endl;
+					//create initializer and set first frame 
+					initialFrame = currentFrame;
+					initer = new Initializer(initialFrame, Standard, map, sfMHelper);
+					initialFrame->setPose(Matrix4f::Identity());
+				}
+				else {
+					std::vector<DMatch> matches = featureProcessor.matchFeatures(initialFrame, currentFrame);
+
+					if (matches.size() > 100) {
+						cout << "Initializing" << endl;
+						initialized = initer->initialize(currentFrame, matches);
+					}
+
+					if (!initialized) {
+						cout << "Resetting Initializer" << endl;
+						delete initialFrame;
+						delete initer;
+						initer = static_cast<Initializer*>(NULL);
+					}
+					else {
+						SimpleMesh initMesh = SimpleMesh(map);
+						initMesh.writeMesh(std::string("mesh_init.off"));
+					}
+					lastLastPose = initialFrame->getPose();
+				}
+				lastFrame = currentFrame;
+				continue;
+			}
+
+			// Match features
+			std::vector<cv::DMatch> matches = featureProcessor.matchFeatures(lastFrame, currentFrame);
+
+			// Iterate through all matches to find existing 3D points and add references to new frame
+			for (auto& match : matches) {
+				MapPoint* mapPoint = lastFrame->getMapPoint(match.queryIdx);
+				if (mapPoint && !lastFrame->isOutlier(match.queryIdx)) {
+					// Keypoint was already matched in previous frame, so 3D position exists
+					// Add frame as reference to mapPoint
+					mapPoint->addObservation(currentFrame, match.trainIdx);
+					// Add mapPoint as reference to frame
+					currentFrame->addAssociatedMapPoint(match.trainIdx, mapPoint);
+				}
+			}
+
+
+			//Set initial pose based on constant speed assumption
+			//Alternatively: lastFrame->getPose() * lastLastPose.inverse() * lastFrame->getPose()
+			currentFrame->setPose(sfMHelper->getPoseFromConstantSpeed(map));
+
+			// Estimate pose of currentFrame
+			sfMHelper->estimatePose(currentFrame);
+
+			
+			//Matrix4f pose = Matrix4f::Identity();
+			//sfMHelper->recoverPose(lastFrame, currentFrame, &matches, pose);
+			//currentFrame->setPose(lastFrame->getPose() * pose);
+			
+
+			// After we set the pose for the new camera, we can triangulate points that were not recorded yet
+			for (auto& match : matches) {
+				MapPoint* mapPoint = lastFrame->getMapPoint(match.queryIdx);
+				if (!mapPoint && !lastFrame->isOutlier(match.queryIdx)) {
+					// Match does not exist, so we need to create a new MapPoint and add it to both frames
+					// Triangulate new 3D point
+					if (!lastFrame->isOutlier(match.queryIdx) && !currentFrame->isOutlier(match.trainIdx)) {
+						//triangulate only if both points are no outliers
+
+						Eigen::Vector3f newPoint;
+						if (sfMHelper->triangulatePoint(lastFrame, currentFrame,
+							lastFrame->getKeypoint(match.queryIdx)->pt,
+							currentFrame->getKeypoint(match.trainIdx)->pt, newPoint)) {
+
+							// Create new MapPoint
+							MapPoint* newMapPoint = new MapPoint(newPoint, lastFrame, match.queryIdx);
+
+							// Add other frame as observation
+							newMapPoint->addObservation(currentFrame, match.trainIdx);
+
+							// Add newMapPoint reference to both frames
+							lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
+							currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
+
+							map->addMapPoint(newMapPoint);
+
+						}
+					}
+				}
+			}
+
+			// Add frame to scene
+			// TODO: Select which frames become keyframes
+			map->addKeyFrame(currentFrame);
+
+			/*
+			SimpleMesh iterationMesh = SimpleMesh(map);
+			std::string name = "mesh_" + std::to_string(i) + ".off";
+			iterationMesh.writeMesh(name);
+			*/
+
+			//create covisibility graph
+			currentFrame->updateCovisibilityGraph();
+
+			//Search points in neighbor keyframes
+			sfMHelper->searchInNeighbors(currentFrame, &featureProcessor, map);
+
+			lastLastPose = lastFrame->getPose();
 			lastFrame = currentFrame;
-			continue;
 		}
-
-		// Match features
-		std::vector<cv::DMatch> matches = featureProcessor.matchFeatures(lastFrame, currentFrame);
-
-		// Iterate through all matches to find existing 3D points and add references to new frame
-		for (auto& match : matches) {
-			MapPoint* mapPoint = lastFrame->getMapPoint(match.queryIdx);
-			if (mapPoint && !lastFrame->isOutlier(match.queryIdx)) {
-				// Keypoint was already matched in previous frame, so 3D position exists
-				// Add frame as reference to mapPoint
-				mapPoint->addObservation(currentFrame, match.trainIdx);
-				// Add mapPoint as reference to frame
-				currentFrame->addAssociatedMapPoint(match.trainIdx, mapPoint);
-			}
-		}
-
-		/*
-		//Set initial pose based on constant speed assumption
-		//Alternatively: lastFrame->getPose() * lastLastPose.inverse() * lastFrame->getPose()
-		currentFrame->setPose(sfMHelper->getPoseFromConstantSpeed(map));
-		
-		// Estimate pose of currentFrame
-		sfMHelper->estimatePose(currentFrame);
-		*/
-
-		Matrix4f pose = Matrix4f::Identity();
-		sfMHelper->recoverPose(lastFrame, currentFrame, &matches, pose);
-		currentFrame->setPose(lastFrame->getPose()* pose);
-		
-
-		// After we set the pose for the new camera, we can triangulate points that were not recorded yet
-		for (auto& match : matches) {
-			MapPoint* mapPoint = lastFrame->getMapPoint(match.queryIdx);
-			if (!mapPoint && !lastFrame->isOutlier(match.queryIdx)) {
-				// Match does not exist, so we need to create a new MapPoint and add it to both frames
-				// Triangulate new 3D point
-				if (!lastFrame->isOutlier(match.queryIdx) && !currentFrame->isOutlier(match.trainIdx)) {
-					//triangulate only if both points are no outliers
-
-					Eigen::Vector3f newPoint = sfMHelper->triangulatePoint(sfMHelper->getCVProjectionMatrix(lastFrame),
-						sfMHelper->getCVProjectionMatrix(currentFrame),
-						lastFrame->getKeypoint(match.queryIdx)->pt,
-						currentFrame->getKeypoint(match.trainIdx)->pt);
-
-					// Create new MapPoint
-					MapPoint* newMapPoint = new MapPoint(newPoint, lastFrame, match.queryIdx);
-
-					// Add other frame as observation
-					newMapPoint->addObservation(currentFrame, match.trainIdx);
-
-					// Add newMapPoint reference to both frames
-					lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
-					currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
-
-					map->addMapPoint(newMapPoint);
-				}
-			}
-		}
-
-		// Add frame to scene
-		// TODO: Select which frames become keyframes
-		map->addKeyFrame(currentFrame);
-
-
-		//create covisibility graph
-		currentFrame->updateCovisibilityGraph();
-
-		//Search points in neighbor keyframes
-		sfMHelper->searchInNeighbors(currentFrame,&featureProcessor, map);
-
-		lastLastPose = lastFrame->getPose();
-		lastFrame = currentFrame;
-		i++;
 	}
 
 	// DEBUG testing with own synthetic data
@@ -268,7 +282,7 @@ int main() {
 
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
 	SimpleMesh finalMesh = SimpleMesh(map);
-	finalMesh.writeMesh(std::string("mesh.off"));
+	finalMesh.writeMesh(std::string("mesh_final.off"));
 	
 	
 	cv::destroyAllWindows();

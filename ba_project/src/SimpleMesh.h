@@ -164,7 +164,7 @@ void addMockPointsForCube() {
 		// TODO fails, vector out of bounds
 		//createMeshFromGreedyProjectionTriangulation();
 		//createMeshFromPoisson();
-		
+				
 		
 		// add camera poses
 		for (auto& frame : map->getKeyFrames()) {
@@ -197,7 +197,7 @@ void addMockPointsForCube() {
 			return Vector4uc(color[0], color[1], color[2], 255); // Assuming full opacity
 		} else {
 			// Return a default color (e.g., black) if the position is out of bounds
-			return Vector4uc(0, 255, 255, 128);
+			return Vector4uc(0, 0, 0, 128);
 		}
 	}
 
@@ -230,24 +230,25 @@ void addMockPointsForCube() {
 		tree2->setInputCloud (cloud_with_normals);
 
 		// Initialize objects
-		pcl::GreedyProjectionTriangulation<pcl::PointNormal> gp3;
+		//pcl::GreedyProjectionTriangulation<pcl::PointNormal> gp3;
+		auto* gp3 = new pcl::GreedyProjectionTriangulation<pcl::PointNormal>;
 		pcl::PolygonMesh triangles;
 
 		// Set the maximum distance between connected points (maximum edge length)
-		gp3.setSearchRadius (25);
+		gp3->setSearchRadius (25);
 
 		// Set typical values for the parameters
-		gp3.setMu (2.5);
-		gp3.setMaximumNearestNeighbors (100);
-		gp3.setMaximumSurfaceAngle(M_PI/4); // 45 degrees
-		gp3.setMinimumAngle(M_PI/18); // 10 degrees
-		gp3.setMaximumAngle(2*M_PI/3); // 120 degrees
-		gp3.setNormalConsistency(false);
+		gp3->setMu (2.5);
+		gp3->setMaximumNearestNeighbors (100);
+		gp3->setMaximumSurfaceAngle(M_PI/4); // 45 degrees
+		gp3->setMinimumAngle(M_PI/18); // 10 degrees
+		gp3->setMaximumAngle(2*M_PI/3); // 120 degrees
+		gp3->setNormalConsistency(false);
 
 		// Get result
-		gp3.setInputCloud (cloud_with_normals);
-		gp3.setSearchMethod (tree2);
-		gp3.reconstruct (triangles);
+		gp3->setInputCloud (cloud_with_normals);
+		gp3->setSearchMethod (tree2);
+		gp3->reconstruct (triangles);
 
 		// print size of polygon 
 		std::cout << "Number of polygons: " << triangles.polygons.size() << std::endl;
@@ -257,10 +258,8 @@ void addMockPointsForCube() {
 			if (polygon.vertices.size() >= 3) {
 				// Add each face to the SimpleMesh
 				// check if vertices are valid
-				if (polygon.vertices[0] < m_vertices.size() && polygon.vertices[1] < m_vertices.size() && polygon.vertices[2] < m_vertices.size()) {
-					if (isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], 4.0f)) {
-						this->addFace(polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]);
-					}
+				if (isTriangleValid(m_vertices[polygon.vertices[0]], m_vertices[polygon.vertices[1]], m_vertices[polygon.vertices[2]], 4.0f)) {
+					this->addFace(polygon.vertices[0], polygon.vertices[1], polygon.vertices[2]);
 				}
 			}
 		}
@@ -270,18 +269,18 @@ void addMockPointsForCube() {
 	void createMeshFromPoisson(){
 		// add triangles using poisson surface reconstrunction
 		// approach adapted from here: https://pcl.readthedocs.io/projects/tutorials/en/latest/greedy_projection.html
-		pcl::PointCloud<pcl::PointXYZ>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZ>);
+		pcl::PointCloud<pcl::PointXYZRGB>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZRGB>);
 
 		// Convert your map points to pcl::PointXYZ format
 		for (int i = 0; i < m_vertices.size(); i++) {
 			Vertex vertex = m_vertices[i];
-			cloud->push_back(pcl::PointXYZ(vertex.position.x(), vertex.position.y(), vertex.position.z()));
+			cloud->push_back(pcl::PointXYZRGB(vertex.position.x(), vertex.position.y(), vertex.position.z(),vertex.color.x(),vertex.color.y(),vertex.color.z()));
 		}
 
 		// Normal estimation*
-		pcl::NormalEstimation<pcl::PointXYZ, pcl::Normal> n;
+		pcl::NormalEstimation<pcl::PointXYZRGB, pcl::Normal> n;
 		pcl::PointCloud<pcl::Normal>::Ptr normals (new pcl::PointCloud<pcl::Normal>);
-		pcl::search::KdTree<pcl::PointXYZ>::Ptr tree (new pcl::search::KdTree<pcl::PointXYZ>);
+		pcl::search::KdTree<pcl::PointXYZRGB>::Ptr tree (new pcl::search::KdTree<pcl::PointXYZRGB>);
 		tree->setInputCloud (cloud);
 		n.setInputCloud (cloud);
 		n.setSearchMethod (tree);
@@ -289,10 +288,10 @@ void addMockPointsForCube() {
 		n.compute (*normals);
 
 		// Concatenate the XYZ and normal fields*
-		pcl::PointCloud<pcl::PointNormal>::Ptr cloud_with_normals (new pcl::PointCloud<pcl::PointNormal>);
+		pcl::PointCloud<pcl::PointXYZRGBNormal>::Ptr cloud_with_normals (new pcl::PointCloud<pcl::PointXYZRGBNormal>);
 		pcl::concatenateFields (*cloud, *normals, *cloud_with_normals);
 
-		pcl::Poisson<pcl::PointNormal> poisson;
+		pcl::Poisson<pcl::PointXYZRGBNormal> poisson;
 		poisson.setDepth(9); // You can adjust this parameter
 		pcl::PolygonMesh triangles;
 
@@ -300,13 +299,29 @@ void addMockPointsForCube() {
 		poisson.setInputCloud(cloud_with_normals);
 
 		// Perform reconstruction
-		poisson.reconstruct(triangles);
+		//poisson.reconstruct(triangles);
+		poisson.performReconstruction(triangles);
 		
 
 		// print size of polygon 
 		std::cout << "Number of polygons: " << triangles.polygons.size() << std::endl;
 		// Iterate over each polygon in the PCL mesh
 		 
+		pcl::PointCloud<pcl::PointXYZ>::Ptr allVertices(new pcl::PointCloud<pcl::PointXYZ>);
+		pcl::fromPCLPointCloud2(triangles.cloud, *allVertices);
+
+		//clear before written points
+		m_vertices.clear();
+		m_vertices.reserve(allVertices->size());
+		//add vertices
+		for (int i = 0; i < allVertices->size(); i++) {
+			Vertex v;
+			v.position = Vector4f(allVertices->points[i].x, allVertices->points[i].y, allVertices->points[i].z, 1.0);
+			//x.color = Vector4uc(allVertices->points[i].r, allVertices->points[i].g, allVertices->points[i].b, 255);
+			v.color = Vector4uc(255, 255, 0, 255);
+			m_vertices.push_back(v);
+		}
+		
 		int countFaces = 0;
 		for (int i = 0; i < triangles.polygons.size(); i++) {
 			pcl::Vertices& polygon = triangles.polygons[i];

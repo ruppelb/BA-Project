@@ -25,20 +25,29 @@ void BAOptimizer::removeOutlier(Frame* frame) {
             Vector2f keyPointPos;
             keyPointPos << keyPoint->pt.x, keyPoint->pt.y;
 
-            Vector2f projPos = (intr * (extr * (mapPoint->getPosition().homogeneous())).hnormalized()).hnormalized();
+            Vector3f camspacePos = (extr * (mapPoint->getPosition().homogeneous())).hnormalized();
 
-            float squaredDist = (projPos - keyPointPos).norm();
-            float chiSquare = squaredDist * invSigmaP;
+            //check if point is in front of camera
+            if (camspacePos.z() > 0) {
+                Vector2f projPos = (intr * camspacePos).hnormalized();
 
-            if (chiSquare > chiThresh) {
-                //mark keypoint as outlier for now and therefore exclude it from further optimizations
-                frame->setOutlier(i);
-                numOutlier++;
+                float squaredDist = (projPos - keyPointPos).norm();
+                float chiSquare = squaredDist * invSigmaP;
+
+                if (chiSquare > chiThresh) {
+                    //mark keypoint as outlier for now and therefore exclude it from further optimizations
+                    frame->setOutlier(i);
+                    numOutlier++;
+                }
+                else {
+                    //mark keypoint as inlier and therefore include it in further optimizations
+                    frame->setInlier(i);
+                    numInlier++;
+                }
             }
             else {
-                //mark keypoint as inlier and therefore include it in further optimizations
-                frame->setInlier(i);
-                numInlier++;
+                frame->setOutlier(i);
+                numOutlier++;
             }
         }
     }
@@ -281,7 +290,8 @@ void MotionOnlyBAOptimizer::optimizeCameraPose(Frame* frame) {
         // Prepare BA constraints
         
         ceres::Problem problem;
-        prepareConstraints(frame, points, problem, optimizedExtr, optimizedPoints);
+        //prepareConstraints(frame, points, m_nIterations<=1, problem, optimizedExtr, optimizedPoints);
+        prepareConstraints(frame, points, true, problem, optimizedExtr, optimizedPoints);
 
         // Configure options for the solver.
         ceres::Solver::Options options;
@@ -320,7 +330,7 @@ void MotionOnlyBAOptimizer::configureSolverMO(ceres::Solver::Options& options)
     options.num_threads = 4;
     options.logging_type = ceres::SILENT;
 }
-void MotionOnlyBAOptimizer::prepareConstraints(Frame* frame, const std::vector<MapPoint*>& points, ceres::Problem& problem, Matrix<double, 3, 4>& optimizedExtr, std::map<MapPoint*, Vector3d>& optimizedPoints) const {
+void MotionOnlyBAOptimizer::prepareConstraints(Frame* frame, const std::vector<MapPoint*>& points, bool useHuberLoss, ceres::Problem& problem, Matrix<double, 3, 4>& optimizedExtr, std::map<MapPoint*, Vector3d>& optimizedPoints) const {
 
     optimizedExtr = frame->getPose().inverse().cast<double>().block(0, 0, 3, 4);        
 
@@ -337,9 +347,14 @@ void MotionOnlyBAOptimizer::prepareConstraints(Frame* frame, const std::vector<M
 
             ceres::CostFunction* cost_function = PoseOnlyReprojectionError::Create(keypointPos, frame->getIntrinsics(), mapPoint->getPosition().homogeneous());
 
-            // loss function (soft selection)
-            auto loss_function = new ceres::HuberLoss(sqrt(5.991));
-            problem.AddResidualBlock(cost_function, loss_function, optimizedExtr.data());
+            if (useHuberLoss) {
+                // loss function (soft selection)
+                auto loss_function = new ceres::HuberLoss(sqrt(5.991));
+                problem.AddResidualBlock(cost_function, loss_function, optimizedExtr.data());
+            }
+            else {
+                problem.AddResidualBlock(cost_function, nullptr, optimizedExtr.data());
+            }
         }
     }
 
@@ -361,7 +376,8 @@ void MotionOnlyBAOptimizerAngles::optimizeCameraPose(Frame* frame) {
         // Prepare BA constraints
 
         ceres::Problem problem;
-        prepareConstraints(frame, points, problem, optimizedExtr, optimizedPoints);
+        //prepareConstraints(frame, points, m_nIterations <= 1, problem, optimizedExtr, optimizedPoints);
+        prepareConstraints(frame, points, true, problem, optimizedExtr, optimizedPoints);
 
         // Configure options for the solver.
         ceres::Solver::Options options;
@@ -398,7 +414,7 @@ void MotionOnlyBAOptimizerAngles::configureSolverMO(ceres::Solver::Options& opti
     options.logging_type = ceres::SILENT;
 
 }
-void MotionOnlyBAOptimizerAngles::prepareConstraints(Frame* frame, const std::vector<MapPoint*>& points, ceres::Problem& problem, Matrix<double, 6, 1>& optimizedExtr, std::map<MapPoint*, Vector3d>& optimizedPoints) const {
+void MotionOnlyBAOptimizerAngles::prepareConstraints(Frame* frame, const std::vector<MapPoint*>& points, bool useHuberLoss, ceres::Problem& problem, Matrix<double, 6, 1>& optimizedExtr, std::map<MapPoint*, Vector3d>& optimizedPoints) const {
     
     Matrix4f pose = frame->getPose().inverse();
     Matrix<double, 3, 3> rotmd = pose.block(0, 0, 3, 3).cast<double>();
@@ -422,9 +438,14 @@ void MotionOnlyBAOptimizerAngles::prepareConstraints(Frame* frame, const std::ve
                     frame->getIntrinsics(),
                     mapPoint->getPosition().homogeneous());
 
-            // loss function (soft selection)
-            auto loss_function = new ceres::HuberLoss(sqrt(5.991));
-            problem.AddResidualBlock(cost_function, loss_function, optimizedExtr.data());
+            if (useHuberLoss) {
+                // loss function (soft selection)
+                auto loss_function = new ceres::HuberLoss(sqrt(5.991));
+                problem.AddResidualBlock(cost_function, loss_function, optimizedExtr.data());
+            }
+            else {
+                problem.AddResidualBlock(cost_function, nullptr, optimizedExtr.data());
+            }
         }
     }
 

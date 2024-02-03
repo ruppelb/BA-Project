@@ -10,26 +10,28 @@
 #include "SfMHelper.h"
 #include "FeatureProcessor.h"
 #include "Visualizer.h"
+#include "ReconstructionError.h"
 #include <opencv2/opencv.hpp>
-
 
 #define DISPLAY_COLOR 0
 #define DISPLAY_DEPTH 0
 #define DISPLAY_MATCHES 0
 #define DEBUG_TOGGLE 0
 #define PROCESSED_FRAMES 100
-#define DISPLAY_POINTCLOUD 1
+#define DISPLAY_POINTCLOUD 0
 
 using namespace std;
 using namespace cv;
 
 int main() {
-	std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/"); DatasetName datasetname = DatasetName::FreiburgXYZ;
+	//std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_xyz/"); DatasetName datasetname = DatasetName::FreiburgXYZ;
 	//std::string filenameIn = std::string("../../Data/rgbd_dataset_freiburg1_teddy/"); DatasetName datasetname = DatasetName::FreiburgTeddy;
-	//std::string filenameIn = std::string("../../data/Replica/Replica/room0/"); DatasetName datasetname = DatasetName::ReplicaRoom;
+	
+	std::string filenameIn = std::string("../../data/Replica/Replica/room0/"); DatasetName datasetname = DatasetName::ReplicaRoom;
+	std::string gtMeshPath = std::string("../../data/Replica/Replica/room0_mesh.ply");
+
 	std::string filenameBaseOut = std::string("mesh_");
 	
-
 	// Load video
 	std::cout << "Initialize virtual sensor..." << std::endl;
 	VirtualSensor sensor;
@@ -295,7 +297,13 @@ int main() {
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
 	SimpleMesh finalMesh = SimpleMesh(map);
 	finalMesh.writeMesh(std::string("mesh_final.off"));
-	
+
+	//calculating the reconstruction error with 
+	if (datasetname == DatasetName::ReplicaRoom) {
+		ReconstructionError reconError = ReconstructionError();
+		double errorValue = reconError.computeReconstructionError(map, gtMeshPath);
+		std::cout << "errorValue " << errorValue << std::endl;
+	}
 	
 	cv::destroyAllWindows();
 	return 0;

@@ -1,5 +1,7 @@
 #pragma once
 
+
+#include <mutex>
 #include <vector>
 #include <iostream>
 #include "Eigen.h"
@@ -79,6 +81,8 @@ private:
 	//for corner detectors
 	vector<cv::Point2f> m_corners;
 	FeatureProcessor* m_fp;
+
+	std::mutex m_frameMutex;
 
 	//vector<vector<vector <int>>> pixelToFeature; //map of feature ids per pixel w*h*features (multiple features since we have subpixel precision points)
 };

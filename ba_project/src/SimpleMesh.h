@@ -94,7 +94,7 @@ void addMockPointsForCube() {
 				// get color from reference frame
 				Vertex v;
 				v.position = Vector4f(position.x(), position.y(), position.z(), 1.0);
-				v.color =  getColorForMapPoint(map_points[idx]);
+				v.color = map_points[idx]->getReferenceColor();
 				inlier.push_back(v);
 				float dist = position.norm();
 				distances.push_back(dist);
@@ -219,32 +219,6 @@ void addMockPointsForCube() {
 			Matrix4f pose = frame->getPose();
 			SimpleMesh cameraMesh = camera(normalizeMat, pose,(1.0 / isoScale) * 0.001, Vector4uc(255, 0, 0, 255));
 			*this = joinMeshes(cameraMesh, *this);
-		}
-	}
-
-	Vector4uc getColorForMapPoint(MapPoint* mapPoint) {
-		Frame* frame = mapPoint->getReferenceFrame(); 
-		// Get the 2D keypoint position for this map point in the frame
-		Vector2f keypointPosition = mapPoint->getCorresponding2DKeyPointPosition(frame);
-
-		// Access the color image from the frame
-		cv::Mat colorImage = frame->getColor();
-
-		// Ensure the keypoint position is within the image bounds
-		if (keypointPosition.x() >= 0 && keypointPosition.x() < colorImage.cols &&
-			keypointPosition.y() >= 0 && keypointPosition.y() < colorImage.rows) {
-			// Retrieve the color at the keypoint position
-
-			//pixel coordinates are subpixel, so we have to extract subpixel value
-			cv::Mat interpolated;
-			cv::getRectSubPix(colorImage, cv::Size(1, 1), cv::Point2f(keypointPosition.x(), keypointPosition.y()), interpolated);
-			cv::Vec3b color = interpolated.at<cv::Vec3b>(0, 0);
-
-			// Convert the color to Vector4uc format and return
-			return Vector4uc(color[0], color[1], color[2], 255); // Assuming full opacity
-		} else {
-			// Return a default color (e.g., black) if the position is out of bounds
-			return Vector4uc(0, 0, 0, 128);
 		}
 	}
 

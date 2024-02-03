@@ -1,0 +1,99 @@
+#include "Visualizer.h"
+
+Visualizer::Visualizer(SceneMap* map, bool displayOutliers)
+	:m_map(map), m_stop(false), m_displayOutliers(displayOutliers)
+{
+	//start thread
+	//visualizer->processEvents()
+	m_visualizationThread = new std::thread(&Visualizer::processEvents, this);
+}
+
+Visualizer::~Visualizer()
+{
+	m_stop = true;
+	m_visualizationThread->join();
+}
+
+void Visualizer::processEvents()
+{
+	m_viewer = pcl::visualization::PCLVisualizer::Ptr(new pcl::visualization::PCLVisualizer("3D Viewer"));
+	m_viewer->setBackgroundColor(0.02, 0.02, 0.02);
+	m_viewer->setPointCloudRenderingProperties(pcl::visualization::PCL_VISUALIZER_POINT_SIZE, 1, "inliers");
+	m_viewer->setPointCloudRenderingProperties(pcl::visualization::PCL_VISUALIZER_POINT_SIZE, 1, "outliers");
+	m_viewer->addCoordinateSystem(0.25);
+	//m_viewer->initCameraParameters();
+	m_viewer->setCameraPosition(0.0, -1.0, -5.0, 0.0, -1., 0);
+	m_viewer->setCameraClipDistances(0.1, 1.0);
+
+	while (!m_viewer->wasStopped() && !m_stop) {
+		m_viewer->spinOnce(100);
+		onRender();
+		std::this_thread::sleep_for(100ms);
+	}
+}
+
+void Visualizer::onRender()
+{
+	if (!m_viewer->wasStopped()) {
+		//delete old data
+		m_viewer->removePointCloud("inliers");
+		m_viewer->removePointCloud("outliers");
+		m_viewer->removeAllShapes();
+
+		//gather data from sceneMap
+		vector<MapPoint*> map_points = m_map->getMapPoints();
+
+		//create inlier and outlier clouds
+		pcl::PointCloud<pcl::PointXYZRGB>::Ptr inlierCloud(new pcl::PointCloud<pcl::PointXYZRGB>);
+		pcl::PointCloud<pcl::PointXYZ>::Ptr outlierCloud(new pcl::PointCloud<pcl::PointXYZ>);
+
+		// add mappoints
+		for (int idx = 0; idx < map_points.size(); ++idx) {
+			Vector3f position = map_points[idx]->getPosition();
+			// go through map of all observing frames for the map point and check if they are outliers
+			bool isOutlier = false;
+			for (auto& pair : *(map_points[idx]->getObservingKeyframes())) {
+				Frame* frame = pair.first;
+				size_t indexInFrame = pair.second;
+				if (frame->isOutlier(indexInFrame)) {
+					isOutlier = true;
+					break;
+				}
+			}
+
+			// check if outlier and positions for x, y, z smaller than 1 
+			if (!isOutlier) {
+				// get color from reference frame
+				Vector4uc color = map_points[idx]->getReferenceColor();
+				inlierCloud->push_back(pcl::PointXYZRGB(position.x(),position.y(),position.z(),color.x(),color.y(),color.z()));
+			}
+			else {
+				outlierCloud->push_back(pcl::PointXYZ(position.x(), position.y(), position.z()));
+			}
+		}
+
+		pcl::visualization::PointCloudColorHandlerRGBField<pcl::PointXYZRGB> rgb(inlierCloud);
+		m_viewer->addPointCloud<pcl::PointXYZRGB>(inlierCloud, rgb, "inliers");
+		if (m_displayOutliers) {
+			pcl::visualization::PointCloudColorHandlerCustom<pcl::PointXYZ> singleColor(outlierCloud, 255, 0, 0);
+			m_viewer->addPointCloud<pcl::PointXYZ>(outlierCloud, singleColor, "outliers");
+		}
+
+		//add cameras
+		vector<Frame*> keyFrames = m_map->getKeyFrames();
+		int maxInd = keyFrames.back()->getID();
+
+		for (int i = 0; i < keyFrames.size(); i++) {
+			Matrix4f pose = keyFrames[i]->getPose();
+
+			Vector3f pos = (pose * Vector3f::Zero().homogeneous()).hnormalized();
+			Vector3f forward = (pose * Vector4f(0.0, 0.0, 0.05, 1.0)).hnormalized();
+			pcl::PointXYZ posPCL = pcl::PointXYZ(pos.x(), pos.y(), pos.z());
+			pcl::PointXYZ forwardPCL = pcl::PointXYZ(forward.x(), forward.y(), forward.z());
+			std::string id = std::to_string(keyFrames[i]->getID());
+			double color = (float)keyFrames[i]->getID() / (float)maxInd;
+			m_viewer->addArrow(posPCL, forwardPCL, 0.0, color, 0.0,false, id);
+		}
+
+	}
+}

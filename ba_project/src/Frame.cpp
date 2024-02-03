@@ -10,27 +10,32 @@ Frame::Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics,
 
 void Frame::setPose(Matrix4f pose)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	m_pose = pose;
 	m_validPose = true;
 }
 
 void Frame::setColor(cv::Mat color)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	m_color = color;
 }
 
 void Frame::setDepth(cv::Mat depth)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	m_depth = depth;
 }
 
 void Frame::setDescriptors(cv::Mat descriptors)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	m_descriptors = descriptors;
 }
 
 void Frame::setKeypoints(vector<cv::KeyPoint> keypoints)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	m_keypoints = keypoints;
 	m_mapPoints = std::vector<MapPoint*>(m_keypoints.size(), nullptr);
 	m_outlier = std::vector<bool>(m_keypoints.size(), false);
@@ -38,57 +43,68 @@ void Frame::setKeypoints(vector<cv::KeyPoint> keypoints)
 
 void Frame::setCorners(vector<cv::Point2f> corners)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	m_corners = corners;
 }
 
 
 void Frame::setMapPoints(vector<MapPoint*> mappoints)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	m_mapPoints = mappoints;
 }
 
 void Frame::addAssociatedMapPoint(int index, MapPoint* mapPoint)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	m_mapPoints[index] = mapPoint;
 }
 
 void Frame::eraseAssociatedMapPoint(int index)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	m_mapPoints[index] = nullptr;
 }
 
 void Frame::setOutlier(int index)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	m_outlier[index] = true;
 }
 
 void Frame::setInlier(int index)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	m_outlier[index] = false;
 }
 
 Matrix4f Frame::getPose()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_pose;
 }
 
 Matrix4f Frame::getGTPose()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_gtPose;
 }
 
 bool Frame::hasValidPose()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_validPose;
 }
 
 std::vector<MapPoint*> Frame::getMapPoints()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_mapPoints;
 }
 
 MapPoint* Frame::getMapPoint(int index)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	if (index >= 0 && index < m_mapPoints.size()) {
 		return m_mapPoints[index];
 	}
@@ -97,30 +113,36 @@ MapPoint* Frame::getMapPoint(int index)
 
 cv::Mat Frame::getColor()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_color;
 }
 
 cv::Mat Frame::getDepth()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_depth;
 }
 
 Matrix3f Frame::getIntrinsics()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_intrinsics;
 }
 
 cv::Mat Frame::getDescriptors()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_descriptors;
 }
 
 vector<cv::KeyPoint> Frame::getKeypoints()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_keypoints;
 }
 
 cv::KeyPoint* Frame::getKeypoint(int index){
+	std::lock_guard<std::mutex> lock(m_frameMutex);
     if(index >= m_keypoints.size()){
         return nullptr;
     }
@@ -129,43 +151,54 @@ cv::KeyPoint* Frame::getKeypoint(int index){
 
 cv::Mat Frame::getDescriptor(int index)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_descriptors.row(index);
 }
 
 int Frame::getKeypointCount()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_keypoints.size();
 }
 
 vector<cv::Point2f> Frame::getCorners()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_corners;
 }
 
 bool Frame::isOutlier(int index)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_outlier[index];
 }
 
 int Frame::getID()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_frameID;
 }
 
 void Frame::addCovisibilityFrame(Frame* pKF, const int& weight)
 {
+	std::map<Frame*, int> covisibilityWeights;
+	{
+		std::lock_guard<std::mutex> lock(m_frameMutex);
+		covisibilityWeights = m_covisibilityWeights;
+	}
+
 	//insert into map, if already existing, only update weight
-	if (m_covisibilityWeights.find(pKF) != m_covisibilityWeights.end()) {
-		m_covisibilityWeights[pKF] = weight;
+	if (covisibilityWeights.find(pKF) != covisibilityWeights.end()) {
+		covisibilityWeights[pKF] = weight;
 	}
 	else {
-		m_covisibilityWeights.insert(std::make_pair(pKF, weight));
+		covisibilityWeights.insert(std::make_pair(pKF, weight));
 	}
 
 	//update best covisible frames
 	//flip map, so we can sort after weight
 	vector<pair<int, Frame*> > inv;
-	for (auto it = m_covisibilityWeights.begin(); it != m_covisibilityWeights.end(); it++) {
+	for (auto it = covisibilityWeights.begin(); it != covisibilityWeights.end(); it++) {
 		inv.push_back(make_pair(it->second, it->first));
 	}
 
@@ -176,15 +209,25 @@ void Frame::addCovisibilityFrame(Frame* pKF, const int& weight)
 		sortedFrames.push_back(inv[i].second);
 	}
 
-	m_orderedCovisibilityFrames = vector<Frame*>(sortedFrames.begin(), sortedFrames.end());
+	{
+		std::lock_guard<std::mutex> lock(m_frameMutex);
+		m_orderedCovisibilityFrames = vector<Frame*>(sortedFrames.begin(), sortedFrames.end());
+		m_covisibilityWeights = covisibilityWeights;
+	}
+	
 }
 
 void Frame::updateCovisibilityGraph()
 {
+	vector<MapPoint*> mapPoints;
+	{
+		std::lock_guard<std::mutex> lock(m_frameMutex);
+		mapPoints = m_mapPoints;
+	}
 	//create covisibility graph
 	std::map<Frame*, int> covisibilityWeights;
-	for (int i = 0; i < m_mapPoints.size(); i++) {
-		MapPoint* mp = m_mapPoints[i];
+	for (int i = 0; i < mapPoints.size(); i++) {
+		MapPoint* mp = mapPoints[i];
 
 		if (mp && !isOutlier(i)) {
 			map<Frame*, size_t>* observations = mp->getObservingKeyframes();
@@ -237,13 +280,18 @@ void Frame::updateCovisibilityGraph()
 		sortedFrames.push_back(inv[i].second);
 	}
 
-	//update current graph with new one
-	m_covisibilityWeights = covisibilityWeights;
-	m_orderedCovisibilityFrames = vector<Frame*>(sortedFrames.begin(), sortedFrames.end());
+	{
+		std::lock_guard<std::mutex> lock(m_frameMutex);
+		//update current graph with new one
+		m_covisibilityWeights = covisibilityWeights;
+		m_orderedCovisibilityFrames = vector<Frame*>(sortedFrames.begin(), sortedFrames.end());
+	}
+	
 }
 
 std::vector<Frame*> Frame::getBestCovisibilityFrames(int n)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	//return best covisibilities
 	if (m_orderedCovisibilityFrames.size() <= n) {
 		return m_orderedCovisibilityFrames;

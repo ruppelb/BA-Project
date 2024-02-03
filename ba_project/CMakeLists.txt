@@ -54,6 +54,7 @@ set(HEADER_FILES
     src/Optimizer.h
     src/Initializer.h
     src/SfMHelper.h
+    src/Visualizer.h
 )
 
 set(SOURCE_FILES 
@@ -65,12 +66,14 @@ set(SOURCE_FILES
     src/Initializer.cpp
     src/SfMHelper.cpp
     src/Optimizer.cpp
+    src/Visualizer.cpp
 )
 link_directories(${PCL_LIBRARY_DIR} ${FreeImage_LIBRARY_DIR})
 add_executable(ba_project src/main.cpp ${HEADER_FILES} ${SOURCE_FILES})
 target_link_libraries(ba_project ceres ${PCL_LIBRARIES} freeimage Eigen3::Eigen ${OpenCV_LIBS})
 target_include_directories(ba_project PUBLIC ${PCL_INCLUDE_DIR} ${EIGEN3_INCLUDE_DIR} ${FreeImage_INCLUDE_DIR} ${Flann_INCLUDE_DIR} ${OpenCV_INCLUDE_DIRS})
 
+#set(OPENNI2_DLL_DIR )
 
 # On Windows copy dll to executable folder
 if(WIN32)
@@ -107,6 +110,14 @@ if(WIN32)
             $<IF:$<CONFIG:Release>,"${OpenCV_DIR}/x64/vc17/bin/opencv_world481.dll","${OpenCV_DIR}/x64/vc17/bin/opencv_world481d.dll">
             ${CMAKE_BINARY_DIR}
 	)
+
+    add_custom_command(TARGET ba_project POST_BUILD        
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different   
+            "${OPENNI2_INCLUDE_DIR}/../Tools/OpenNI2.dll"
+            ${CMAKE_BINARY_DIR}
+	)
+
+    
 endif(WIN32)
 
 # list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)

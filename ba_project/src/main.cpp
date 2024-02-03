@@ -9,6 +9,7 @@
 #include "Initializer.h"
 #include "SfMHelper.h"
 #include "FeatureProcessor.h"
+#include "Visualizer.h"
 #include <opencv2/opencv.hpp>
 
 
@@ -17,6 +18,7 @@
 #define DISPLAY_MATCHES 0
 #define DEBUG_TOGGLE 0
 #define PROCESSED_FRAMES 100
+#define DISPLAY_POINTCLOUD 1
 
 using namespace std;
 using namespace cv;
@@ -49,6 +51,10 @@ int main() {
 	SceneMap* map = new SceneMap();
 	Initializer* initer = static_cast<Initializer*>(NULL);
 	SfMHelper* sfMHelper = new SfMHelper(EstimationType::BA);
+	
+	if (DISPLAY_POINTCLOUD) {
+		Visualizer* visualizer = new Visualizer(map);
+	}
 
 	int frameCounter = -1;
 	int i = 0;
@@ -151,6 +157,7 @@ int main() {
 		*/
 
 		// After we set the pose for the new camera, we can triangulate points that were not recorded yet
+		std::vector<DMatch> triangulateMatches;
 		for (auto& match : matches) {
 			MapPoint* mapPoint = lastFrame->getMapPoint(match.queryIdx);
 			if (!mapPoint && !lastFrame->isOutlier(match.queryIdx)) {
@@ -158,25 +165,30 @@ int main() {
 				// Triangulate new 3D point
 				if (!lastFrame->isOutlier(match.queryIdx) && !currentFrame->isOutlier(match.trainIdx)) {
 					//triangulate only if both points are no outliers
+					triangulateMatches.push_back(match);
+				}
+			}
+		}
 
-					Eigen::Vector3f newPoint;
-					if (sfMHelper->triangulatePoint(lastFrame, currentFrame,
-						lastFrame->getKeypoint(match.queryIdx)->pt,
-						currentFrame->getKeypoint(match.trainIdx)->pt, newPoint)) {
+		if (triangulateMatches.size() > 0) {
+			std::vector<bool> mask;
+			std::vector<Eigen::Vector3f> triangulatePointsPos = sfMHelper->triangulatePoints(lastFrame, currentFrame, &triangulateMatches, mask);
 
-						// Create new MapPoint
-						MapPoint* newMapPoint = new MapPoint(newPoint, lastFrame, match.queryIdx);
+			//process results
+			for (int j = 0; j < triangulatePointsPos.size(); j++) {
+				if (mask[j]) {
+					cv::DMatch match = triangulateMatches[j];
+					// Create new MapPoint
+					MapPoint* newMapPoint = new MapPoint(triangulatePointsPos[j], lastFrame, match.queryIdx);
 
-						// Add other frame as observation
-						newMapPoint->addObservation(currentFrame, match.trainIdx);
+					// Add other frame as observation
+					newMapPoint->addObservation(currentFrame, match.trainIdx);
 
-						// Add newMapPoint reference to both frames
-						lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
-						currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
+					// Add newMapPoint reference to both frames
+					lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
+					currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
 
-						map->addMapPoint(newMapPoint);
-
-					}
+					map->addMapPoint(newMapPoint);
 				}
 			}
 		}

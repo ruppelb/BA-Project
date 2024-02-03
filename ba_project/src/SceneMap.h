@@ -1,5 +1,7 @@
 #pragma once
 
+#include <thread>
+#include <mutex>
 #include <set>
 #include "Eigen.h"
 #include "MapPoint.h"
@@ -30,4 +32,8 @@ public:
 	std::vector<float> getMutable3DPointForMapPoint(MapPoint& mapPoint);
 	int getMapPointCount();
 	int getKeyFrameCount();
+
+private:
+	std::mutex m_mapMutex;
+	std::mutex m_frameMutex;
 };

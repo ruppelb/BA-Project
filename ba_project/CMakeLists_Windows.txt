@@ -54,6 +54,7 @@ set(HEADER_FILES
     src/Optimizer.h
     src/Initializer.h
     src/SfMHelper.h
+    src/Visualizer.h
 )
 
 set(SOURCE_FILES 
@@ -65,6 +66,7 @@ set(SOURCE_FILES
     src/Initializer.cpp
     src/SfMHelper.cpp
     src/Optimizer.cpp
+    src/Visualizer.cpp
 )
 link_directories(${PCL_LIBRARY_DIR} ${FreeImage_LIBRARY_DIR})
 add_executable(ba_project src/main.cpp ${HEADER_FILES} ${SOURCE_FILES})

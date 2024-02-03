@@ -57,8 +57,10 @@ int main() {
 	Initializer* initer = static_cast<Initializer*>(NULL);
 	SfMHelper* sfMHelper = new SfMHelper(EstimationType::BA);
 	
+	Visualizer* visualizer;
+
 	if (DISPLAY_POINTCLOUD) {
-		Visualizer* visualizer = new Visualizer(map);
+		visualizer = new Visualizer(map);
 	}
 
 	int frameCounter = -1;
@@ -78,7 +80,7 @@ int main() {
 					cv::cvtColor(colorImg, convImg, cv::COLOR_BGRA2RGBA);
 					cv::imshow("Color Image", convImg);
 				}
-				cv::waitKey(1);
+				cv::waitKey();
 			}
 
 			cv::Mat depthImg = cv::Mat(sensor.getDepthImageHeight(), sensor.getDepthImageWidth(), CV_32FC1, sensor.getDepth());
@@ -95,7 +97,7 @@ int main() {
 					cv::imshow("Depth Image", convImg);
 
 				}
-				cv::waitKey(1);
+				cv::waitKey();
 			}
 
 			Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor,frameCounter);
@@ -161,42 +163,42 @@ int main() {
 			//currentFrame->setPose(lastFrame->getPose() * pose);
 			
 
-		// After we set the pose for the new camera, we can triangulate points that were not recorded yet
-		std::vector<DMatch> triangulateMatches;
-		for (auto& match : matches) {
-			MapPoint* mapPoint = lastFrame->getMapPoint(match.queryIdx);
-			if (!mapPoint && !lastFrame->isOutlier(match.queryIdx)) {
-				// Match does not exist, so we need to create a new MapPoint and add it to both frames
-				// Triangulate new 3D point
-				if (!lastFrame->isOutlier(match.queryIdx) && !currentFrame->isOutlier(match.trainIdx)) {
-					//triangulate only if both points are no outliers
-					triangulateMatches.push_back(match);
+			// After we set the pose for the new camera, we can triangulate points that were not recorded yet
+			std::vector<DMatch> triangulateMatches;
+			for (auto& match : matches) {
+				MapPoint* mapPoint = lastFrame->getMapPoint(match.queryIdx);
+				if (!mapPoint && !lastFrame->isOutlier(match.queryIdx)) {
+					// Match does not exist, so we need to create a new MapPoint and add it to both frames
+					// Triangulate new 3D point
+					if (!lastFrame->isOutlier(match.queryIdx) && !currentFrame->isOutlier(match.trainIdx)) {
+						//triangulate only if both points are no outliers
+						triangulateMatches.push_back(match);
+					}
 				}
 			}
-		}
 
-		if (triangulateMatches.size() > 0) {
-			std::vector<bool> mask;
-			std::vector<Eigen::Vector3f> triangulatePointsPos = sfMHelper->triangulatePoints(lastFrame, currentFrame, &triangulateMatches, mask);
+			if (triangulateMatches.size() > 0) {
+				std::vector<bool> mask;
+				std::vector<Eigen::Vector3f> triangulatePointsPos = sfMHelper->triangulatePoints(lastFrame, currentFrame, &triangulateMatches, mask);
 
-			//process results
-			for (int j = 0; j < triangulatePointsPos.size(); j++) {
-				if (mask[j]) {
-					cv::DMatch match = triangulateMatches[j];
-					// Create new MapPoint
-					MapPoint* newMapPoint = new MapPoint(triangulatePointsPos[j], lastFrame, match.queryIdx);
+				//process results
+				for (int j = 0; j < triangulatePointsPos.size(); j++) {
+					if (mask[j]) {
+						cv::DMatch match = triangulateMatches[j];
+						// Create new MapPoint
+						MapPoint* newMapPoint = new MapPoint(triangulatePointsPos[j], lastFrame, match.queryIdx);
 
-					// Add other frame as observation
-					newMapPoint->addObservation(currentFrame, match.trainIdx);
+						// Add other frame as observation
+						newMapPoint->addObservation(currentFrame, match.trainIdx);
 
-					// Add newMapPoint reference to both frames
-					lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
-					currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
+						// Add newMapPoint reference to both frames
+						lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
+						currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
 
-					map->addMapPoint(newMapPoint);
+						map->addMapPoint(newMapPoint);
+					}
 				}
 			}
-		}
 
 			// Add frame to scene
 			// TODO: Select which frames become keyframes
@@ -304,6 +306,7 @@ int main() {
 		double errorValue = reconError.computeReconstructionError(map, gtMeshPath);
 		std::cout << "errorValue " << errorValue << std::endl;
 	}
+	visualizer->~Visualizer();
 	
 	cv::destroyAllWindows();
 	return 0;

@@ -10,31 +10,6 @@ MapPoint::MapPoint(Vector3f worldPosition, Frame* observingFrame, size_t indexIn
 	m_observingKeyframes.insert(std::make_pair(observingFrame, indexInFrame));
 	m_descriptor = observingFrame->getDescriptors().row(indexInFrame).clone();//observingFrame->getDescriptors()(Range(0, 1), Range::all()).clone();
 	m_viewingDirection = (m_worldPosition - observingFrame->getPose().block(0, 3, 3, 1)).normalized();
-
-	//compute reference color;
-	// Get the 2D keypoint position for this map point in the frame
-	Vector2f keypointPosition = getCorresponding2DKeyPointPosition(observingFrame);
-
-	// Access the color image from the frame
-	cv::Mat colorImage = observingFrame->getColor();
-
-	// Ensure the keypoint position is within the image bounds
-	if (keypointPosition.x() >= 0 && keypointPosition.x() < colorImage.cols &&
-		keypointPosition.y() >= 0 && keypointPosition.y() < colorImage.rows) {
-		// Retrieve the color at the keypoint position
-
-		//pixel coordinates are subpixel, so we have to extract subpixel value
-		cv::Mat interpolated;
-		cv::getRectSubPix(colorImage, cv::Size(1, 1), cv::Point2f(keypointPosition.x(), keypointPosition.y()), interpolated);
-		cv::Vec3b color = interpolated.at<cv::Vec3b>(0, 0);
-
-		// Convert the color to Vector4uc format and return
-		m_referenceColor = Vector4uc(color[0], color[1], color[2], 255); // Assuming full opacity
-	}
-	else {
-		// Return a default color (e.g., black) if the position is out of bounds
-		m_referenceColor =  Vector4uc(0, 0, 0, 128);
-	}
 }
 
 Vector2f MapPoint::getCorresponding2DKeyPointPosition(Frame* frame) {

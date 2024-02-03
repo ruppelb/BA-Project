@@ -92,7 +92,7 @@ void Visualizer::onRender()
 			pcl::PointXYZ forwardPCL = pcl::PointXYZ(forward.x(), forward.y(), forward.z());
 			std::string id = std::to_string(keyFrames[i]->getID());
 			double color = (float)keyFrames[i]->getID() / (float)maxInd;
-			m_viewer->addArrow(posPCL, forwardPCL, 0.0, color, 0.0,false, id);
+			m_viewer->addArrow(forwardPCL, posPCL, 0.0, color, 0.0,false, id);
 		}
 
 	}

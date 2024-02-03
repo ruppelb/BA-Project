@@ -1,7 +1,8 @@
 #include "Frame.h"
+#include <opencv2/core/eigen.hpp>
 
-Frame::Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp, int frameID)
-	:m_pose(Matrix4f::Identity()),m_depth(depth),m_color(color),m_gtPose(gtPose),m_intrinsics(intrinsics),m_fp(fp),m_frameID(frameID)
+Frame::Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp, int frameID, double timeStamp)
+	:m_pose(Matrix4f::Identity()),m_depth(depth),m_color(color),m_gtPose(gtPose),m_intrinsics(intrinsics),m_fp(fp),m_frameID(frameID),m_timeStamp(timeStamp)
 {
 	m_fp->detectFeatures(this);
 	m_mapPoints = std::vector<MapPoint*>(m_keypoints.size(), nullptr);
@@ -177,6 +178,11 @@ int Frame::getID()
 {
 	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_frameID;
+}
+
+double Frame::getTimeStamp()
+{
+	return m_timeStamp;
 }
 
 void Frame::addCovisibilityFrame(Frame* pKF, const int& weight)

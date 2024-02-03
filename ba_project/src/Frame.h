@@ -5,6 +5,7 @@
 #include <vector>
 #include <iostream>
 #include "Eigen.h"
+
 #include "FeatureProcessor.h"
 #include "MapPoint.h"
 #include "opencv2/core.hpp"
@@ -13,9 +14,10 @@
 
 using namespace std;
 
+
 class Frame {
 public:
-	Frame(cv::Mat color,cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp, int frameID);
+	Frame(cv::Mat color,cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp, int FrameID,const double timeStamp);
 
 	void setPose(Matrix4f pose); 
 	void setColor(cv::Mat color);
@@ -44,6 +46,7 @@ public:
 	vector<cv::Point2f> getCorners();
 	bool isOutlier(int index);
 	int getID();
+	double getTimeStamp();
 
 	void addCovisibilityFrame(Frame* pKF, const int& weight);
 	void updateCovisibilityGraph();
@@ -84,6 +87,8 @@ private:
 
 	std::mutex m_frameMutex;
 
+	
+	double m_timeStamp;
 	//vector<vector<vector <int>>> pixelToFeature; //map of feature ids per pixel w*h*features (multiple features since we have subpixel precision points)
 };
 

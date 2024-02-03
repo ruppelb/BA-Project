@@ -1,12 +1,15 @@
 #include <iostream>
 #include <fstream>
+#include <opencv2/opencv.hpp>
+
 #include "Eigen.h"
 #include "VirtualSensor.h"
 #include "SimpleMesh.h"
 #include "PointCloud.h"
-
+#include "FeatureProcessor.h"
 #include "Optimizer.h"
 #include "Initializer.h"
+#include <opencv2/calib3d.hpp>
 #include "SfMHelper.h"
 #include "FeatureProcessor.h"
 #include "Visualizer.h"
@@ -19,6 +22,8 @@
 #define DEBUG_TOGGLE 0
 #define PROCESSED_FRAMES 100
 #define DISPLAY_POINTCLOUD 1
+#define TRAJECTORY_TOGGLE 1 
+
 
 using namespace std;
 using namespace cv;
@@ -31,7 +36,7 @@ int main() {
 	std::string gtMeshPath = std::string("../../data/Replica/Replica/room0_mesh.ply");
 
 	std::string filenameBaseOut = std::string("mesh_");
-	
+	std::string fileNameTrajectory = std::string("estimatedPoses.txt");
 	// Load video
 	std::cout << "Initialize virtual sensor..." << std::endl;
 	VirtualSensor sensor;
@@ -99,8 +104,7 @@ int main() {
 				}
 				cv::waitKey();
 			}
-
-			Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor,frameCounter);
+			Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor,frameCounter ,sensor.getTimeStamp());
 
 			if (!initialized) {
 				if (!initer) {
@@ -220,7 +224,7 @@ int main() {
 			lastFrame = currentFrame;
 		}
 	}
-
+	/*
 	// DEBUG testing with own synthetic data
 	std::vector<Point2f> p1 = std::vector<Point2f>(10);
 	std::vector<Point2f> p2 = std::vector<Point2f>(10);
@@ -240,8 +244,8 @@ int main() {
 
 	FeatureProcessor* debugfp = new FeatureProcessor();
 
-	Frame* debugFrame1 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), Matrix4f::Identity(), debugIntrEigen, debugfp,0);
-	Frame* debugFrame2 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), poseBetweenCameras, debugIntrEigen, debugfp,1);
+	Frame* debugFrame1 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), Matrix4f::Identity(), debugIntrEigen, debugfp);
+	Frame* debugFrame2 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), poseBetweenCameras, debugIntrEigen, debugfp);
 	debugFrame2->setPose(poseBetweenCameras);
 	SceneMap* debugMap = new SceneMap();
 	debugFrame1->setDescriptors(cv::Mat(10, 10, CV_32FC3));
@@ -266,7 +270,7 @@ int main() {
 		map = debugMap;
 	}
 	//DEBUG END
-
+	*/
 	cout << "PoseFrame0 \n" << map->getKeyFrames()[0]->getPose() << endl;
 
 	//after processing each frame call the GlobalBAOptimizer
@@ -295,6 +299,32 @@ int main() {
 	// print out optimized mappoints
 	// what are the GT mappoints? triangulated from GT keypoints?
 
+	/*	cout << "Optimized MapPoints\n" << endl;
+		for (int i = 0; i < debugMap->getMapPointCount(); i++) {
+			cout << "MapPoint " << i << endl;
+			cout << "start " << mp3d[i] << endl;
+			cout << "optim " << debugMap->getMapPoints()[i]->toString() << endl;
+			cout << "gt    " << gtmp3d[i] << endl;
+		}
+	}
+*/
+	if (TRAJECTORY_TOGGLE){
+		std::cout << "Writing trajectory to file" << std::endl;
+		std::ofstream f(fileNameTrajectory);
+	       if (!f.is_open()) return false;
+		for(int i=0; i < map->getKeyFrameCount(); i++){
+			Frame* cur = map->getKeyFrames()[i];
+			Matrix4f pose = cur->getPose().inverse();
+			Matrix3f Rot = pose.block(0,0,3,3);
+			//camera center
+			Vector3f t = pose.block(0,3,3,1);
+			Eigen::Quaternionf q(Rot);
+			//std::cout << t << std::endl;
+			f << setprecision(4) << fixed << cur->getTimeStamp() << " " << t.x() << " " << t.y() << " " << t.z() << " " << q.x() << " " << q.y() << " " << q.z() << " " << q.w() << std::endl;
+
+
+		}
+	}
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
 	SimpleMesh finalMesh = SimpleMesh(map);
 	finalMesh.writeMesh(std::string("mesh_final.off"));

@@ -10,7 +10,6 @@ MapPoint::MapPoint(Vector3f worldPosition, Frame* observingFrame, size_t indexIn
 	m_observingKeyframes.insert(std::make_pair(observingFrame, indexInFrame));
 	m_descriptor = observingFrame->getDescriptors().row(indexInFrame).clone();//observingFrame->getDescriptors()(Range(0, 1), Range::all()).clone();
 	m_viewingDirection = (m_worldPosition - observingFrame->getPose().block(0, 3, 3, 1)).normalized();
-
 	//compute reference color;
 	// Get the 2D keypoint position for this map point in the frame
 	Vector2f keypointPosition = getCorresponding2DKeyPointPosition(observingFrame);
@@ -33,7 +32,7 @@ MapPoint::MapPoint(Vector3f worldPosition, Frame* observingFrame, size_t indexIn
 	}
 	else {
 		// Return a default color (e.g., black) if the position is out of bounds
-		m_referenceColor =  Vector4uc(0, 0, 0, 128);
+		m_referenceColor = Vector4uc(0, 0, 0, 128);
 	}
 }
 

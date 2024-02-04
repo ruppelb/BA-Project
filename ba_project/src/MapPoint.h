@@ -48,6 +48,9 @@ public:
 
 	Vector4uc getReferenceColor();
 
+	float getMinDistance();
+	float getMaxDistance();
+
 	/*template <typename T>
 	friend std::ostream& operator << (std::ostream& outs, const MapPoint& mp)
 	{
@@ -68,4 +71,7 @@ private:
 	cv::Mat m_descriptor;
 	Frame* m_referenceKeyframe;
 	std::mutex m_pointMutex;
+
+	float m_maxDist;
+	float m_minDist;
 };

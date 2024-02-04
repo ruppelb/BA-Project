@@ -3,7 +3,7 @@
 using namespace cv;
 
 //the same functions for all Opimizers
-void BAOptimizer::removeOutlier(Frame* frame) {
+void BAOptimizer::removeOutlier(Frame* frame, bool considerOutlier) {
 
     int keypointCount = frame->getKeypointCount();
     Matrix4f extr = frame->getPose().inverse();
@@ -16,39 +16,44 @@ void BAOptimizer::removeOutlier(Frame* frame) {
         KeyPoint* keyPoint = frame->getKeypoint(i);
         MapPoint* mapPoint = frame->getMapPoint(i);
 
-        if (mapPoint) {
-            //only process keypoints that have associated mappoints
-            float chiThresh = 5.991;
-            float sigmaFactor = 1.2;
-            float invSigmaP = 1.0 / pow(1.2, keyPoint->octave);
+        if (considerOutlier || !frame->isOutlier(i)) {
+            if (mapPoint) {
+                //only process keypoints that have associated mappoints
+                float chiThresh = 5.991;
+                float sigmaFactor = 1.2;
+                float invSigmaP = 1.0 / pow(1.2, keyPoint->octave);
 
-            Vector2f keyPointPos;
-            keyPointPos << keyPoint->pt.x, keyPoint->pt.y;
+                Vector2f keyPointPos;
+                keyPointPos << keyPoint->pt.x, keyPoint->pt.y;
 
-            Vector3f camspacePos = (extr * (mapPoint->getPosition().homogeneous())).hnormalized();
+                Vector3f camspacePos = (extr * (mapPoint->getPosition().homogeneous())).hnormalized();
 
-            //check if point is in front of camera
-            if (camspacePos.z() > 0) {
-                Vector2f projPos = (intr * camspacePos).hnormalized();
+                //check if point is in front of camera
+                if (camspacePos.z() > 0) {
+                    Vector2f projPos = (intr * camspacePos).hnormalized();
 
-                float squaredDist = (projPos - keyPointPos).norm();
-                float chiSquare = squaredDist * invSigmaP;
+                    float squaredDist = (projPos - keyPointPos).norm();
+                    float chiSquare = squaredDist * invSigmaP;
 
-                if (chiSquare > chiThresh) {
-                    //mark keypoint as outlier for now and therefore exclude it from further optimizations
+                    if (chiSquare > chiThresh) {
+                        //mark keypoint as outlier for now and therefore exclude it from further optimizations
+                        frame->setOutlier(i);
+                        numOutlier++;
+                    }
+                    else {
+                        //mark keypoint as inlier and therefore include it in further optimizations
+                        frame->setInlier(i);
+                        numInlier++;
+                    }
+                }
+                else {
                     frame->setOutlier(i);
                     numOutlier++;
                 }
-                else {
-                    //mark keypoint as inlier and therefore include it in further optimizations
-                    frame->setInlier(i);
-                    numInlier++;
-                }
             }
-            else {
-                frame->setOutlier(i);
-                numOutlier++;
-            }
+        }
+        else {
+            numOutlier++;
         }
     }
 

@@ -180,6 +180,8 @@ Matrix4f SfMHelper::setUpDebugCam(std::vector<cv::Point3f> p3d, std::vector<Poin
 
 void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* map)
 {
+    float chiThresh = 5.991;
+    float sigmaFactor = 1.2;
     std::vector<Frame*> allNeighbors;
     //get best covisibility frames
     std::vector<Frame*> covisibleFrames = frame->getBestCovisibilityFrames(20);
@@ -235,18 +237,53 @@ void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* 
                 }
                 else if (!frameMP && neighborMP) {
 
+                    //check if valid connection
+                    KeyPoint* keypoint = frame->getKeypoint(indFrame);
+
+                    Vector3f camCoord = (frame->getPose().inverse() * neighborMP->getPosition().homogeneous()).hnormalized();
+
+                    //check z positive
+                    if (camCoord.z() <= 0.) {
+                        continue;
+                    }
+
+                    Vector2f pixel = (frame->getIntrinsics() * camCoord).hnormalized();
+
+                    //check image bounds
+                    if (pixel.x() < 0 || pixel.x() >= frame->getWidth() || pixel.y() < 0 || pixel.y() >= frame->getHeight()) {
+                        continue;
+                    }
+
+                    float invSigmaP = 1.0 / pow(1.2, keypoint->octave);
+                    Vector2f pointObs = Vector2f(keypoint->pt.x, keypoint->pt.y);
+                    float squaredDist = (pixel - pointObs).norm();
+
+                    float chiSquare = squaredDist * invSigmaP;
+
+                    //check reprojection error
+                    if (chiSquare > chiThresh) {
+                        continue;
+                    }
+
+                    //check viewing angle (we want smaller than 60 degrees)
+                    Vector3f worldDir = (neighborMP->getPosition() - frame->getWorldPos()).normalized();
+                    Vector3f viewingNormal = neighborMP->getViewingDirection();
+
+                    if (worldDir.dot(viewingNormal) < 0.5) {
+                        continue;
+                    }
+
+                    //check if depth bounds mappoint is inside the scale pyramid of the points reference frame
+                    float worldDist = (neighborMP->getPosition() - frame->getWorldPos()).norm();
+                    float minDist = neighborMP->getMinDistance();
+                    float maxDist = neighborMP->getMaxDistance();
+                    if (worldDist > maxDist || worldDist < minDist) {
+                        continue;
+                    }
+
                     //check if neighborMP is not already observed by frame
                     if (!neighborMP->isObservedBy(frame)) {
                         //neighborMP has associated map point => add reference to frameMP
-
-                        //TODO:
-                        
-                        //project into image and check z aswell as image bounds maybe also reprojection error???
-
-                        //check viewing direction
-
-                        //check min/max depth of mappoint in refFrame compare with current 
-                        //only match with keyframes which have similar distance (important because of octave)
 
                         //check descriptor distance of point
                         float distMapPoint = norm(frame->getDescriptor(match.queryIdx), neighborMP->getDescriptor(), NORM_L2);
@@ -279,18 +316,55 @@ void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* 
                     }
                 }
                 else if (!neighborMP && frameMP){
+
+
+                    //check if valid connection
+                    KeyPoint* keypoint = neighbor->getKeypoint(indNeighbor);
+
+                    Vector3f camCoord = (neighbor->getPose().inverse() * frameMP->getPosition().homogeneous()).hnormalized();
+
+                    //check z positive
+                    if (camCoord.z() <= 0.) {
+                        continue;
+                    }
+
+                    Vector2f pixel = (neighbor->getIntrinsics() * camCoord).hnormalized();
+
+                    //check image bounds
+                    if (pixel.x() < 0 || pixel.x() >= neighbor->getWidth() || pixel.y() < 0 || pixel.y() >= neighbor->getHeight()) {
+                        continue;
+                    }
+
+                    float invSigmaP = 1.0 / pow(1.2, keypoint->octave);
+                    Vector2f pointObs = Vector2f(keypoint->pt.x, keypoint->pt.y);
+                    float squaredDist = (pixel - pointObs).norm();
+
+                    float chiSquare = squaredDist * invSigmaP;
+
+                    //check reprojection error
+                    if (chiSquare > chiThresh) {
+                        continue;
+                    }
+
+                    //check viewing angle (we want smaller than 60 degrees)
+                    Vector3f worldDir = (frameMP->getPosition() - neighbor->getWorldPos()).normalized();
+                    Vector3f viewingNormal = frameMP->getViewingDirection();
+
+                    if (worldDir.dot(viewingNormal) < 0.5) {
+                        continue;
+                    }
+
+                    //check if depth bounds mappoint is inside the scale pyramid of the points reference frame
+                    float worldDist = (frameMP->getPosition() - neighbor->getWorldPos()).norm();
+                    float minDist = frameMP->getMinDistance();
+                    float maxDist = frameMP->getMaxDistance();
+                    if (worldDist > maxDist || worldDist < minDist) {
+                        continue;
+                    }
                     
                     //check if frameMP is not already observed by neighbor
                     if (!frameMP->isObservedBy(neighbor)) {
                         //frameMP has associated map point => add reference to neighborMP
-
-                        //project into image and check z aswell as image bounds and maybe also reprojection error???
-
-                        //check viewing direction
-
-                        //check min/max depth of mappoint in refFrame compare with current 
-                        //only match with keyframes which have similar distance (important because of octave)
-                        
 
                         //check descriptor distance of point
                         float distMapPoint = norm(frameMP->getDescriptor(),neighbor->getDescriptor(match.trainIdx), NORM_L2);
@@ -325,24 +399,33 @@ void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* 
                 else {
                     //both points associated => fuse map points: keep point with more observations and transfer observations to other
                     
-                    //TODO: Before fuse check descriptor distance, viewing direction compatible and spatial distance and fuse based on results
+                    //TODO: Check spatial distance???
+                    
+                    //Check viewing direction compatible
+                    Vector3f viewDirFrame = frameMP->getViewingDirection();
+                    Vector3f viewDirNeighbor = neighborMP->getViewingDirection();
 
-
-                    if (frameMP->getNumObserved() > neighborMP->getNumObserved()) {
-                        if (neighborMP->fuse(frameMP)) {
-                            map->eraseMapPoint(neighborMP);
-                        }
-                    }
-                    else {                      
-                        if (frameMP->fuse(neighborMP)) {
-                            map->eraseMapPoint(frameMP);
-                        }
+                    if (viewDirFrame.dot(viewDirNeighbor) < 0.0) {
+                        continue;
                     }
 
-                    fusedCount++;
+                    //check descriptor distance
+                    float descDist = norm(frameMP->getDescriptor(), neighborMP->getDescriptor(), NORM_L2);
+                    if (descDist < 0.3) {
+                        if (frameMP->getNumObserved() > neighborMP->getNumObserved()) {
+                            if (neighborMP->fuse(frameMP)) {
+                                map->eraseMapPoint(neighborMP);
+                            }
+                        }
+                        else {
+                            if (frameMP->fuse(neighborMP)) {
+                                map->eraseMapPoint(frameMP);
+                            }
+                        }
+
+                        fusedCount++;
+                    }
                 }
-
-
             }
         }
 

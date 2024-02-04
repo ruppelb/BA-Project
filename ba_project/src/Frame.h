@@ -48,6 +48,8 @@ public:
 	int getID();
 	Vector3f getWorldPos();
 	double getTimeStamp();
+	int getHeight();
+	int getWidth();
 
 	void addCovisibilityFrame(Frame* pKF, const int& weight);
 	void updateCovisibilityGraph();

@@ -10,6 +10,15 @@ MapPoint::MapPoint(Vector3f worldPosition, Frame* observingFrame, size_t indexIn
 	m_observingKeyframes.insert(std::make_pair(observingFrame, indexInFrame));
 	m_descriptor = observingFrame->getDescriptors().row(indexInFrame).clone();//observingFrame->getDescriptors()(Range(0, 1), Range::all()).clone();
 	m_viewingDirection = (m_worldPosition - observingFrame->getPose().block(0, 3, 3, 1)).normalized();
+
+	//set initial min and max depth
+	float worldDist = (m_worldPosition - observingFrame->getWorldPos()).norm();
+	float levelScale = pow(1.2, observingFrame->getKeypoint(indexInFrame)->octave);
+	float maxScale = pow(1.2, 7);
+
+	m_maxDist = worldDist * levelScale;
+	m_minDist = m_maxDist / maxScale;
+
 	//compute reference color;
 	// Get the 2D keypoint position for this map point in the frame
 	Vector2f keypointPosition = getCorresponding2DKeyPointPosition(observingFrame);
@@ -145,10 +154,12 @@ void MapPoint::computeViewingDirection()
 {
 	std::map<Frame*, size_t> m_obs;
 	Vector3f m_worldPos;
+	Frame* referenceFrame;
 	{
 		std::lock_guard<std::mutex> lock(m_pointMutex);
 		m_obs = m_observingKeyframes;
 		m_worldPos = m_worldPosition;
+		referenceFrame = m_referenceKeyframe;
 	}
 
 	Vector3f viewDirSum = Vector3f::Zero();
@@ -162,9 +173,16 @@ void MapPoint::computeViewingDirection()
 		n++;
 	}
 
+	//update min and max depth
+	float worldDist = (m_worldPos - referenceFrame->getWorldPos()).norm();
+	float levelScale = pow(1.2, referenceFrame->getKeypoint(m_obs[referenceFrame])->octave);
+	float maxScale = pow(1.2, 7);
+
 	{
 		std::lock_guard<std::mutex> lock(m_pointMutex);
 		m_viewingDirection = viewDirSum / n;
+		m_maxDist = worldDist * levelScale;
+		m_minDist = m_maxDist / maxScale;
 	}
 }
 
@@ -246,4 +264,16 @@ Vector4uc MapPoint::getReferenceColor()
 {
 	std::lock_guard<std::mutex> lock(m_pointMutex);
 	return m_referenceColor;
+}
+
+float MapPoint::getMinDistance()
+{
+	std::lock_guard<std::mutex> lock(m_pointMutex);
+	return m_minDist;
+}
+
+float MapPoint::getMaxDistance()
+{
+	std::lock_guard<std::mutex> lock(m_pointMutex);
+	return m_maxDist;
 }

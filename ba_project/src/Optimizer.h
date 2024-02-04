@@ -169,7 +169,7 @@ protected:
 	Eigen::Matrix3f m_cameraIntrinsics;
 
 
-    void removeOutlier(Frame* frame);
+    void removeOutlier(Frame* frame, bool considerOutlier = true);
     void configureSolver(ceres::Solver::Options& options);
 };
 

@@ -4,6 +4,8 @@
 #include "../utils/Eigen.h"
 #include "MapPoint.h"
 #include "Frame.h"
+#include <thread>
+#include <mutex>
 
 using namespace std;
 
@@ -34,4 +36,8 @@ public:
 	std::vector<float> getMutable3DPointForMapPoint(MapPoint &mapPoint);
 	int getMapPointCount();
 	int getKeyFrameCount();
+
+private:
+	std::mutex m_mapMutex;
+	std::mutex m_frameMutex;
 };

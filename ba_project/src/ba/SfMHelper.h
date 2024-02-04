@@ -26,6 +26,8 @@ public:
     // triangulate points from two frames, based on opencv::triangulatePoints
     bool triangulatePoint(Frame *frame1, Frame *frame2, cv::Point2f point1, cv::Point2f point2, Eigen::Vector3f &out);
 
+    std::vector<Vector3f> triangulatePoints(Frame* frame1, Frame* frame2, std::vector<cv::DMatch> *matches, bool checkBaseline, std::vector<bool>& mask);
+
     // recover pose from two frames, used in the initialization
     bool recoverPose(Frame *frame1, Frame *frame2, std::vector<cv::DMatch> *matches, Matrix4f &pose);
 

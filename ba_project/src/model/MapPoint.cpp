@@ -7,15 +7,40 @@ MapPoint::MapPoint(Vector3f worldPosition, Frame *observingFrame, size_t indexIn
 	: m_referenceKeyframe(observingFrame), m_worldPosition(worldPosition)
 {
 	m_observingKeyframes.insert(std::make_pair(observingFrame, indexInFrame));
-	if (observingFrame != nullptr)
+	m_descriptor = observingFrame->getDescriptors().row(indexInFrame).clone(); // observingFrame->getDescriptors()(Range(0, 1), Range::all()).clone();
+	m_viewingDirection = (m_worldPosition - observingFrame->getPose().block(0, 3, 3, 1)).normalized();
+	// compute reference color;
+	//  Get the 2D keypoint position for this map point in the frame
+	Vector2f keypointPosition = getCorresponding2DKeyPointPosition(observingFrame);
+
+	// Access the color image from the frame
+	cv::Mat colorImage = observingFrame->getColor();
+
+	// Ensure the keypoint position is within the image bounds
+	if (keypointPosition.x() >= 0 && keypointPosition.x() < colorImage.cols &&
+		keypointPosition.y() >= 0 && keypointPosition.y() < colorImage.rows)
 	{
-		m_descriptor = observingFrame->getDescriptors().row(indexInFrame).clone(); // observingFrame->getDescriptors()(Range(0, 1), Range::all()).clone();
-		m_viewingDirection = (m_worldPosition - observingFrame->getPose().block(0, 3, 3, 1)).normalized();
+		// Retrieve the color at the keypoint position
+
+		// pixel coordinates are subpixel, so we have to extract subpixel value
+		cv::Mat interpolated;
+		cv::getRectSubPix(colorImage, cv::Size(1, 1), cv::Point2f(keypointPosition.x(), keypointPosition.y()), interpolated);
+		cv::Vec3b color = interpolated.at<cv::Vec3b>(0, 0);
+
+		// Convert the color to Vector4uc format and return
+		m_referenceColor = Vector4uc(color[0], color[1], color[2], 255); // Assuming full opacity
+	}
+	else
+	{
+		// Return a default color (e.g., black) if the position is out of bounds
+		m_referenceColor = Vector4uc(0, 0, 0, 128);
 	}
 }
 
 Vector2f MapPoint::getCorresponding2DKeyPointPosition(Frame *frame)
 {
+
+	std::lock_guard<std::mutex> lock(m_pointMutex);
 	size_t mapPointIndexInFrame = m_observingKeyframes.find(frame)->second;
 	Point2f point = frame->getKeypoint(mapPointIndexInFrame)->pt;
 
@@ -24,17 +49,22 @@ Vector2f MapPoint::getCorresponding2DKeyPointPosition(Frame *frame)
 
 Vector3f MapPoint::getPosition()
 {
+	std::lock_guard<std::mutex> lock(m_pointMutex);
 	return m_worldPosition;
 }
 
 void MapPoint::setPosition(Vector3f position)
 {
+	std::lock_guard<std::mutex> lock(m_pointMutex);
 	m_worldPosition = position;
 }
 
 void MapPoint::addObservation(Frame *observingFrame, size_t index)
 {
-	m_observingKeyframes.insert(std::make_pair(observingFrame, index));
+	{
+		std::lock_guard<std::mutex> lock(m_pointMutex);
+		m_observingKeyframes.insert(std::make_pair(observingFrame, index));
+	}
 
 	// select best descriptor of all observing frames and update mean viewing direction
 	computeDescriptor();
@@ -43,33 +73,41 @@ void MapPoint::addObservation(Frame *observingFrame, size_t index)
 
 void MapPoint::addObservationFast(Frame *observingFrame, size_t index)
 {
+	std::lock_guard<std::mutex> lock(m_pointMutex);
 	m_observingKeyframes.insert(std::make_pair(observingFrame, index));
 }
 
 void MapPoint::replaceObservation(Frame *observingFrame, size_t index)
 {
-	m_observingKeyframes[observingFrame] = index;
+	{
+		std::lock_guard<std::mutex> lock(m_pointMutex);
+		m_observingKeyframes[observingFrame] = index;
+	}
 	computeDescriptor();
 	computeViewingDirection();
 }
 
 Vector3f MapPoint::getViewingDirection()
 {
+	std::lock_guard<std::mutex> lock(m_pointMutex);
 	return m_viewingDirection;
 }
 
 cv::Mat MapPoint::getDescriptor()
 {
+	std::lock_guard<std::mutex> lock(m_pointMutex);
 	return m_descriptor;
 }
 
 std::map<Frame *, size_t> *MapPoint::getObservingKeyframes()
 {
+	std::lock_guard<std::mutex> lock(m_pointMutex);
 	return &m_observingKeyframes;
 }
 
 int MapPoint::getNumObserved()
 {
+	std::lock_guard<std::mutex> lock(m_pointMutex);
 	return m_observingKeyframes.size();
 }
 
@@ -78,8 +116,15 @@ bool MapPoint::fuse(MapPoint *other)
 	if (this == other)
 		return false;
 
+	std::map<Frame *, size_t> m_obs;
+	{
+		std::lock_guard<std::mutex> lock(m_pointMutex);
+		m_obs = m_observingKeyframes;
+		this->m_observingKeyframes.clear();
+	}
+
 	// go over observations and update map point reference
-	for (auto it = m_observingKeyframes.begin(); it != m_observingKeyframes.end(); it++)
+	for (auto it = m_obs.begin(); it != m_obs.end(); it++)
 	{
 
 		Frame *observingFrame = it->first;
@@ -96,8 +141,6 @@ bool MapPoint::fuse(MapPoint *other)
 			other->addObservationFast(observingFrame, it->second);
 		}
 	}
-
-	this->m_observingKeyframes.clear();
 	other->computeDescriptor();
 	other->computeViewingDirection();
 	return true;
@@ -105,26 +148,42 @@ bool MapPoint::fuse(MapPoint *other)
 
 void MapPoint::computeViewingDirection()
 {
+	std::map<Frame *, size_t> m_obs;
+	Vector3f m_worldPos;
+	{
+		std::lock_guard<std::mutex> lock(m_pointMutex);
+		m_obs = m_observingKeyframes;
+		m_worldPos = m_worldPosition;
+	}
 
 	Vector3f viewDirSum = Vector3f::Zero();
 	int n = 0;
-	for (map<Frame *, size_t>::iterator it = m_observingKeyframes.begin(), end = m_observingKeyframes.end(); it != end; it++)
+	for (map<Frame *, size_t>::iterator it = m_obs.begin(), end = m_obs.end(); it != end; it++)
 	{
 		Frame *frame = it->first;
 		Vector3f framePos = frame->getPose().block(0, 3, 3, 1);
-		Vector3f viewDir = m_worldPosition - framePos;
+		Vector3f viewDir = m_worldPos - framePos;
 		viewDirSum += viewDir.normalized();
 		n++;
 	}
 
-	m_viewingDirection = viewDirSum / n;
+	{
+		std::lock_guard<std::mutex> lock(m_pointMutex);
+		m_viewingDirection = viewDirSum / n;
+	}
 }
 
 void MapPoint::computeDescriptor()
 {
+	std::map<Frame *, size_t> m_obs;
+	{
+		std::lock_guard<std::mutex> lock(m_pointMutex);
+		m_obs = m_observingKeyframes;
+	}
+
 	// for each descriptor in each frame compute distances to all other descriptors and take median value of all the distances. Decriptor with the smallest median distance is set to descriptor
 	std::vector<cv::Mat> descriptors;
-	for (map<Frame *, size_t>::iterator it = m_observingKeyframes.begin(), end = m_observingKeyframes.end(); it != end; it++)
+	for (map<Frame *, size_t>::iterator it = m_obs.begin(), end = m_obs.end(); it != end; it++)
 	{
 		descriptors.push_back(it->first->getDescriptor(it->second));
 	}
@@ -160,16 +219,21 @@ void MapPoint::computeDescriptor()
 		}
 	}
 
-	m_descriptor = descriptors[index].clone();
+	{
+		std::lock_guard<std::mutex> lock(m_pointMutex);
+		m_descriptor = descriptors[index].clone();
+	}
 }
 
 bool MapPoint::isObservedBy(Frame *frame)
 {
+	std::lock_guard<std::mutex> lock(m_pointMutex);
 	return m_observingKeyframes.find(frame) != m_observingKeyframes.end();
 }
 
 int MapPoint::getObservedIndex(Frame *frame)
 {
+	std::lock_guard<std::mutex> lock(m_pointMutex);
 	auto it = m_observingKeyframes.find(frame);
 	if (it != m_observingKeyframes.end())
 	{
@@ -180,5 +244,12 @@ int MapPoint::getObservedIndex(Frame *frame)
 
 Frame *MapPoint::getReferenceFrame()
 {
+	std::lock_guard<std::mutex> lock(m_pointMutex);
 	return m_referenceKeyframe;
+}
+
+Vector4uc MapPoint::getReferenceColor()
+{
+	std::lock_guard<std::mutex> lock(m_pointMutex);
+	return m_referenceColor;
 }

@@ -1,8 +1,33 @@
 
 #include "ReconstructionError.h"
 
-double ReconstructionError::computeReconstructionError(SceneMap *estimation, SceneMap *target)
-{
+double ReconstructionError::computeSelfReconstructionError(SceneMap* estimation) {
+
+    return computeReconstructionError(estimation, estimation);
+}
+
+double ReconstructionError::computeReconstructionError(SceneMap* estimation, std::string gtMeshPath) {
+
+
+    // Convert SceneMap to PCL point cloud
+    pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudEstimation(new pcl::PointCloud<pcl::PointXYZ>());
+    pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudTarget(new pcl::PointCloud<pcl::PointXYZ>());
+
+    for (const auto& point : estimation->getMapPoints()) {
+        Vector3f pos = point->getPosition();
+        pclCloudEstimation->push_back(pcl::PointXYZ(pos.x(), pos.y(), pos.z()));
+    }
+    pcl::PLYReader Reader;
+    if (Reader.read(gtMeshPath, *pclCloudTarget) == -1) {
+        std::cout << "PLY file could not be read: " << gtMeshPath << std::endl;
+    }
+    pcl::io::savePLYFile(std::string("readin_room0_mesh.ply"), *pclCloudTarget);
+    pcl::io::savePLYFile(std::string("estimated_room0_mesh.ply"), *pclCloudEstimation);
+
+    return computeReconstructionErrorPCL(pclCloudEstimation, pclCloudTarget);
+}
+
+double ReconstructionError::computeReconstructionError(SceneMap* estimation, SceneMap* target){
 
     // Convert SceneMap to PCL point cloud
     pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudEstimation(new pcl::PointCloud<pcl::PointXYZ>());
@@ -19,6 +44,12 @@ double ReconstructionError::computeReconstructionError(SceneMap *estimation, Sce
         Vector3f pos = point->getPosition();
         pclCloudTarget->push_back(pcl::PointXYZ(pos.x(), pos.y(), pos.z()));
     }
+
+    return computeReconstructionErrorPCL(pclCloudEstimation, pclCloudTarget);
+
+}
+
+double ReconstructionError::computeReconstructionErrorPCL(pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudEstimation, pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudTarget) {
 
     // Align the two point clouds
     pcl::IterativeClosestPoint<pcl::PointXYZ, pcl::PointXYZ> icp;

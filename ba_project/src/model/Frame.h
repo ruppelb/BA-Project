@@ -7,13 +7,14 @@
 #include "MapPoint.h"
 #include "opencv2/core.hpp"
 #include <opencv2/core/eigen.hpp>
+#include <mutex>
 
 using namespace std;
 
 class Frame
 {
 public:
-	Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor *fp, int frameID);
+	Frame(cv::Mat color,cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp, int FrameID,const double timeStamp);
 
 	// Getters and setters for frame attributes
 	void setPose(Matrix4f pose);
@@ -43,6 +44,8 @@ public:
 	vector<cv::Point2f> getCorners();
 	bool isOutlier(int index);
 	int getID();
+	Vector3f getWorldPos();
+	double getTimeStamp();
 
 	// Adds a new frame to the covisibility graph
 	void addCovisibilityFrame(Frame *pKF, const int &weight);
@@ -56,6 +59,8 @@ public:
 	{
 		return outs << "()";
 	}
+
+	float getMedianMapPointDepth();
 
 private:
 	int m_frameID;
@@ -81,4 +86,7 @@ private:
 	// for corner detectors
 	vector<cv::Point2f> m_corners;
 	FeatureProcessor *m_fp;
+	
+	std::mutex m_frameMutex;
+	double m_timeStamp;
 };

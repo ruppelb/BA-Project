@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mutex>
 #include <vector>
 #include "../utils/Eigen.h"
 #include <opencv2/core.hpp>
@@ -42,6 +43,8 @@ public:
 	// get the index of the observed frame in the map point
 	int getObservedIndex(Frame *frame);
 
+	Vector4uc getReferenceColor();
+
 	std::string toString()
 	{
 		return std::string("[" + std::to_string(m_worldPosition.x()) + ", " + std::to_string(m_worldPosition.y()) + ", " + std::to_string(m_worldPosition.z()) + "]");
@@ -51,7 +54,9 @@ private:
 	Vector3f m_worldPosition;
 	Vector3f m_viewingDirection;
 	std::map<Frame *, size_t> m_observingKeyframes; // the (value, size_t) should be the index in the mapPoint list for the (key as) keyFrame
+	Vector4uc m_referenceColor;
 
 	cv::Mat m_descriptor;
 	Frame *m_referenceKeyframe;
+	std::mutex m_pointMutex;
 };

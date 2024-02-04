@@ -1,4 +1,5 @@
 #include "BundleAdjustment.h"
+#include "../visualization/Visualizer.h"
 
 void BundleAdjustment::run()
 {
@@ -21,6 +22,13 @@ void BundleAdjustment::run()
 
 	bool initialized = false;
 	bool hasReferenceFrame = false;
+
+	Visualizer *visualizer;
+
+	if (displayPointCloud)
+	{
+		visualizer = new Visualizer(map);
+	}
 
 	// use new to make an object with dynamic storage duration regardless of the scope
 	Frame *initialFrame = nullptr;
@@ -68,8 +76,8 @@ void BundleAdjustment::run()
 			cv::waitKey(1);
 		}
 
-		Frame *currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor, frameCounter);
-
+		Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor,frameCounter ,sensor.getTimeStamp());
+		
 		if (!initialized)
 		{
 			if (!hasReferenceFrame)
@@ -119,20 +127,28 @@ void BundleAdjustment::run()
 			if (mapPoint && !lastFrame->isOutlier(match.queryIdx))
 			{
 				// Keypoint was already matched in previous frame, so 3D position exists
-				// Add frame as reference to mapPoint
-				mapPoint->addObservation(currentFrame, match.trainIdx);
-				// Add mapPoint as reference to frame
-				currentFrame->addAssociatedMapPoint(match.trainIdx, mapPoint);
+
+				float descDist = norm(currentFrame->getDescriptor(match.trainIdx), mapPoint->getDescriptor(), cv::NORM_L2);
+
+				if (descDist < 0.2)
+				{
+					// Add frame as reference to mapPoint
+					mapPoint->addObservation(currentFrame, match.trainIdx);
+					// Add mapPoint as reference to frame
+					currentFrame->addAssociatedMapPoint(match.trainIdx, mapPoint);
+				}
 			}
 		}
 
 		// Set initial pose based on constant speed assumption
+		// Alternatively: lastFrame->getPose() * lastLastPose.inverse() * lastFrame->getPose()
 		currentFrame->setPose(sfmHelper->getPoseFromConstantSpeed(map));
 
 		// Estimate pose of currentFrame
 		sfmHelper->estimatePose(currentFrame);
 
 		// After we set the pose for the new camera, we can triangulate points that were not recorded yet
+		std::vector<cv::DMatch> triangulateMatches;
 		for (auto &match : matches)
 		{
 			MapPoint *mapPoint = lastFrame->getMapPoint(match.queryIdx);
@@ -143,30 +159,39 @@ void BundleAdjustment::run()
 				if (!lastFrame->isOutlier(match.queryIdx) && !currentFrame->isOutlier(match.trainIdx))
 				{
 					// triangulate only if both points are no outliers
+					triangulateMatches.push_back(match);
+				}
+			}
+		}
 
-					Eigen::Vector3f newPoint;
-					if (sfmHelper->triangulatePoint(lastFrame, currentFrame,
-													lastFrame->getKeypoint(match.queryIdx)->pt,
-													currentFrame->getKeypoint(match.trainIdx)->pt, newPoint))
-					{
+		if (triangulateMatches.size() > 0)
+		{
+			std::vector<bool> mask;
+			std::vector<Eigen::Vector3f> triangulatePointsPos = sfmHelper->triangulatePoints(lastFrame, currentFrame, &triangulateMatches, true, mask);
 
-						// Create new MapPoint
-						MapPoint *newMapPoint = new MapPoint(newPoint, lastFrame, match.queryIdx);
+			// process results
+			for (int j = 0; j < triangulatePointsPos.size(); j++)
+			{
+				if (mask[j])
+				{
+					cv::DMatch match = triangulateMatches[j];
+					// Create new MapPoint
+					MapPoint *newMapPoint = new MapPoint(triangulatePointsPos[j], lastFrame, match.queryIdx);
 
-						// Add other frame as observation
-						newMapPoint->addObservation(currentFrame, match.trainIdx);
+					// Add other frame as observation
+					newMapPoint->addObservation(currentFrame, match.trainIdx);
 
-						// Add newMapPoint reference to both frames
-						lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
-						currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
+					// Add newMapPoint reference to both frames
+					lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
+					currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
 
-						map->addMapPoint(newMapPoint);
-					}
+					map->addMapPoint(newMapPoint);
 				}
 			}
 		}
 
 		// Add frame to scene
+		// TODO: Select which frames become keyframes
 		map->addKeyFrame(currentFrame);
 
 		// create covisibility graph
@@ -175,65 +200,20 @@ void BundleAdjustment::run()
 		// Search points in neighbor keyframes
 		sfmHelper->searchInNeighbors(currentFrame, &featureProcessor, map);
 
-		lastLastPose = lastFrame->getPose();
-		lastFrame = currentFrame;
-
-		if (localBA)
+		if(localBA)
 		{
 			runLocalBA();
 		}
+
+		lastLastPose = lastFrame->getPose();
+		lastFrame = currentFrame;
 	}
 
-	if (DEBUG_TOGGLE)
-	{
-		// DEBUG testing with own synthetic data
-		std::vector<cv::Point2f> p1 = std::vector<cv::Point2f>(10);
-		std::vector<cv::Point2f> p2 = std::vector<cv::Point2f>(10);
-		cv::Mat debugIntr = cv::Mat(3, 3, CV_64FC1);
-		Eigen::Matrix3f debugIntrEigen = Matrix3f::Zero();
-		std::vector<cv::Point3f> gtmp3d{{0, 0, 10}, {1, 0, 10}, {2, 0, 10}, {100, 0, 10}, {0, 1, 10}, {0, 2, 10}, {0, 100, 10}, {1, 1, 10}, {2, 2, 10}, {100, 100, 10}};
-		std::vector<cv::Point3f> mp3d{{0, 0.3, 10}, {1, 1, 10}, {2.8, 0, 10}, {95, 0, 10}, {0, 1, 10}, {0, 2, 10}, {0, 100, 10}, {1, 1, 10}, {2, 2, 10}, {100, 100, 10}};
-		Matrix4f poseBetweenCameras = sfmHelper->setUpDebugCam(gtmp3d, p1, p2, debugIntr).inverse();
-		cv2eigen(debugIntr, debugIntrEigen);
+	cout << "PoseFrame0 \n"
+		 << map->getKeyFrames()[0]->getPose() << endl;
 
-		std::vector<cv::KeyPoint> kp1 = std::vector<cv::KeyPoint>(10);
-		std::vector<cv::KeyPoint> kp2 = std::vector<cv::KeyPoint>(10);
-		for (int i = 0; i < p1.size(); i++)
-		{
-			kp1[i].pt = p1[i];
-			kp2[i].pt = p2[i];
-		}
-
-		FeatureProcessor *debugfp = new FeatureProcessor();
-
-		Frame *debugFrame1 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), Matrix4f::Identity(), debugIntrEigen, debugfp, 0);
-		Frame *debugFrame2 = new Frame(cv::Mat(640, 480, CV_32FC3), cv::Mat(640, 480, CV_32FC3), poseBetweenCameras, debugIntrEigen, debugfp, 1);
-		debugFrame2->setPose(poseBetweenCameras);
-		SceneMap *debugMap = new SceneMap();
-		debugFrame1->setDescriptors(cv::Mat(10, 10, CV_32FC3));
-		debugFrame2->setDescriptors(cv::Mat(10, 10, CV_32FC3));
-		debugFrame1->setKeypoints(kp1);
-		debugFrame2->setKeypoints(kp2);
-		debugMap->addKeyFrame(debugFrame1);
-		debugMap->addKeyFrame(debugFrame2);
-		for (int i = 0; i < mp3d.size(); i++)
-		{
-			auto &mp = mp3d[i];
-			Eigen::Vector3f mpEigen = Vector3f::Zero();
-			mpEigen.x() = mp.x;
-			mpEigen.y() = mp.y;
-			mpEigen.z() = mp.z;
-			MapPoint *mp1 = new MapPoint(mpEigen, debugFrame1, (size_t)i);
-			mp1->addObservation(debugFrame2, i);
-			debugMap->addMapPoint(mp1);
-			debugFrame1->addAssociatedMapPoint(i, mp1);
-			debugFrame2->addAssociatedMapPoint(i, mp1);
-		}
-
-		map = debugMap;
-	}
-
-	if (!localBA)
+	// after processing each frame call the GlobalBAOptimizer
+	if (!localBA && map->getKeyFrameCount() % 10 == 0)
 	{
 		optimizer->optimizeCamerasAndMapPoints(map);
 	}
@@ -251,17 +231,41 @@ void BundleAdjustment::run()
 		cout << i << " posedifference " << diffnorm << endl;
 	}
 
+	if (trajectory)
+	{
+		std::cout << "Writing trajectory to file" << std::endl;
+		std::ofstream f(outputPath + "_estimatedPoses.txt");
+		if (!f.is_open())
+			return;
+		for (int i = 0; i < map->getKeyFrameCount(); i++)
+		{
+			Frame *cur = map->getKeyFrames()[i];
+			Matrix4f pose = cur->getPose().inverse();
+			Matrix3f Rot = pose.block(0, 0, 3, 3);
+			// camera center
+			Vector3f t = pose.block(0, 3, 3, 1);
+			Eigen::Quaternionf q(Rot);
+			// std::cout << t << std::endl;
+			f << setprecision(4) << fixed << cur->getTimeStamp() << " " << t.x() << " " << t.y() << " " << t.z() << " " << q.x() << " " << q.y() << " " << q.z() << " " << q.w() << std::endl;
+		}
+	}
+
 	mesh->createMesh(map);
 	mesh->writeMesh(outputPath);
+
+	if (visualizer)
+	{
+		delete visualizer;
+	}
 
 	cv::destroyAllWindows();
 }
 
 void BundleAdjustment::runLocalBA()
 {
-	// create a scenemap with only the last 5 frames
+	// create a scenemap with only the last 10 frames
 	SceneMap *localMap = new SceneMap();
-	for (int i = map->getKeyFrameCount() - 5; i < map->getKeyFrameCount(); i++)
+	for (int i = map->getKeyFrameCount() - 10; i < map->getKeyFrameCount(); i++)
 	{
 		localMap->addKeyFrame(map->getKeyFrames()[i]);
 	}
@@ -287,18 +291,4 @@ void BundleAdjustment::runLocalBA()
 
 	// optimize the local map
 	optimizer->optimizeCamerasAndMapPoints(localMap);
-
-	// update the global map with the optimized local map
-	for (int i = 0; i < localMap->getKeyFrameCount(); i++)
-	{
-		Frame *kf = localMap->getKeyFrames()[i];
-		map->addKeyFrame(kf);
-	}
-
-	// update the map points in the global map with the optimized local map points and dont add duplicates
-	for (int i = 0; i < localMapPoints.size(); i++)
-	{
-		MapPoint *mp = localMapPoints[i];
-		map->eraseMapPoint(mp);
-	}
 }

@@ -68,7 +68,6 @@ public:
 			// set increasing timestamps
 			m_depthImagesTimeStamps.push_back(i + 1);
 			m_colorImagesTimeStamps.push_back(i + 1);
-			m_trajectoryTimeStamps.push_back(i + 1);
 		}
 
 		// Read tracking poses from traj.txt
@@ -77,16 +76,18 @@ public:
 		if (!file.is_open())
 			return false;
 
-		while (file.good())
-		{
+		float timestamp_value = 1.0f;
+		while (file.good()) {
 			Eigen::Matrix4f traj;
 			traj.setIdentity();
 			file >> traj(0) >> traj(1) >> traj(2) >> traj(3) >> traj(4) >> traj(5) >> traj(6) >> traj(7) >> traj(8) >> traj(9) >> traj(10) >> traj(11) >> traj(12) >> traj(13) >> traj(14) >> traj(15);
 
-			// transf = transf.inverse().eval();
+			//traj = traj.inverse().eval(); // could be a GT trajectory convention from Freiburg datasets?
 			m_trajectory.push_back(traj);
 
-			// increasing timestamps are set with the depth/frame images (should be same dimension anyways)
+			// increasing timestamps are set with an increment of 0.01 (similar to the Freiburg dataset)
+			m_trajectoryTimeStamps.push_back(timestamp_value);
+			timestamp_value += 0.01f;
 		}
 		m_trajectory.pop_back(); // because of the last empty line of the traj.txt file
 		file.close();
@@ -288,6 +289,11 @@ public:
 	Eigen::Matrix4f getTrajectory()
 	{
 		return m_currentTrajectory;
+	}
+
+	//get timestamp	
+	double getTimeStamp() {
+		return m_trajectoryTimeStamps[m_currentIdx];
 	}
 
 private:

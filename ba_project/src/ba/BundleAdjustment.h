@@ -10,7 +10,6 @@
 #define DISPLAY_COLOR 0
 #define DISPLAY_DEPTH 0
 #define DISPLAY_MATCHES 0
-#define DEBUG_TOGGLE 0
 
 // Class to perform bundle adjustment
 class BundleAdjustment
@@ -28,14 +27,16 @@ private:
     DatasetName datasetName;
     std::string outputPath;
     bool localBA;
+    bool trajectory;
     int processedFrames;
     FeatureType featureType;
+    bool displayPointCloud;
 
     // Run local bundle adjustment by selecting keyframes and only optimizing the selected keyframes
     void runLocalBA();
 
 public:
-    BundleAdjustment(FeatureType featureType, InitType initType, FrameToFrameEstimationType estimation, FacesType facesType, std::string datasetPath, DatasetName datasetName, std::string outputPath, bool localBA, int processedFrames) : featureType(featureType), initType(initType), estimation(estimation), facesType(facesType), datasetPath(datasetPath), datasetName(datasetName), outputPath(outputPath), localBA(localBA), processedFrames(processedFrames)
+    BundleAdjustment(FeatureType featureType, InitType initType, FrameToFrameEstimationType estimation, FacesType facesType, std::string datasetPath, DatasetName datasetName, std::string outputPath, bool localBA, int processedFrames, bool trajectory, bool displayPointCloud) : featureType(featureType), initType(initType), estimation(estimation), facesType(facesType), datasetPath(datasetPath), datasetName(datasetName), outputPath(outputPath), localBA(localBA), processedFrames(processedFrames), trajectory(trajectory), displayPointCloud(displayPointCloud)
     {
         // create scene map
         map = new SceneMap();
@@ -43,7 +44,12 @@ public:
         initializer = new Initializer(nullptr, initType, map, sfmHelper);
         mesh = new SimpleMesh(facesType);
     }
-    ~BundleAdjustment(){};
+    ~BundleAdjustment(){
+        delete map;
+        delete sfmHelper;
+        delete initializer;
+        delete mesh;
+    };
 
     // Get the scene map
     SceneMap *getMap()

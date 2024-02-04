@@ -38,7 +38,7 @@ protected:
         cv::Mat depth;
         Matrix3f intrinsics;
         Matrix4f gtPose;
-        Frame* frame = new Frame(color, depth, gtPose, intrinsics, 0, 0);
+        Frame* frame = new Frame(color, depth, gtPose, intrinsics, 0, 0, 0);
         frame->setPose(pose);
         return frame;
     }

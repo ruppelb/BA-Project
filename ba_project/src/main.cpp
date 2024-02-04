@@ -22,9 +22,9 @@ const std::map<std::string, InitType> initTypeMap = {{"standard", Standard}, {"g
 const std::map<std::string, FrameToFrameEstimationType> estimationTypeMap = {{"pnp", PNP}, {"ba", BA}};
 const std::map<std::string, FacesType> facesTypeMap = {{"poisson", Poisson}, {"greedy", GreedyProjectionTriangulation}};
 const std::map<std::string, std::pair<DatasetName, std::string>> datasetNameMap = {
-	{"FreiburgXYZ", {FreiburgXYZ, "../../../Data/rgbd_dataset_freiburg1_xyz/"}},
-	{"FreiburgTeddy", {FreiburgTeddy, "../../../Data/rgbd_dataset_freiburg1_teddy/"}},
-	{"ReplicaRoom", {ReplicaRoom, "../../../Data/Replica/Replica/room0/"}}};
+	{"FreiburgXYZ", {FreiburgXYZ, "../../data/rgbd_dataset_freiburg1_xyz/"}},
+	{"FreiburgTeddy", {FreiburgTeddy, "../../data/rgbd_dataset_freiburg1_teddy/"}},
+	{"ReplicaRoom", {ReplicaRoom, "../../data/Replica/Replica/room0/"}}};
 const std::map<std::string, FeatureType> featureTypeMap = {
 	{"harriscorner", HarrisCorner},
 	{"shitomasi", ShiTomasi},
@@ -34,19 +34,19 @@ void printHelp()
 {
 	std::cout << "Usage: program [options]\n";
 	std::cout << "Options:\n";
-	std::cout << "  --help                        			                Print this help message\n";
-	std::cout << "  --init-type [standard|gtdepth]                          Set the initialization type\n";
-	std::cout << "  --estimation [pnp|ba]         			                Set the frame to frame estimation type\n";
-	std::cout << "  --faces-type [poisson|greedy] 			                Set the faces type\n";
-	std::cout << "  --dataset-path [path]                                   Set a custom dataset path (overrides standard path)\n";
+	std::cout << "  --help ------------------------------------------------ Print this help message\n";
+	std::cout << "  --init-type [standard|gtdepth] ------------------------ Set the initialization type\n";
+	std::cout << "  --estimation [pnp|ba] --------------------------------- Set the frame to frame estimation type\n";
+	std::cout << "  --faces-type [poisson|greedy] ------------------------- Set the faces type\n";
+	std::cout << "  --dataset-path [path] --------------------------------- Set a custom dataset path (overrides standard path)\n";
 	std::cout << "  --dataset-name [FreiburgXYZ|FreiburgTeddy|ReplicaRoom]  Set the dataset name which selects the predefined path\n";
-	std::cout << "  --output-path [path]          			                Set the output path\n";
-	std::cout << "  --local-ba 	              			                	Set local bundle adjustment (1 for true, 0 for false)\n";
-	std::cout << "  --frames [number]             			                Set the number of frames to process\n";
-	std::cout << "  --reconstruction-error 					                Compute reconstruction error. Make sure, you have Replica at the correct file path.\n";
-	std::cout << "  --feature-type [harriscorner|shitomasi|surf]            Set the feature detection type\n";
-	std::cout << "  --trajectory      										Set if you want to print the trajectory\n";
-	std::cout << "  --display-pointclout 									Display the pointcloud\n";
+	std::cout << "  --output-path [path] ---------------------------------- Set the output path\n";
+	std::cout << "  --local-ba -------------------------------------------- Set local bundle adjustment (1 for true, 0 for false)\n";
+	std::cout << "  --frames [number] ------------------------------------- Set the number of frames to process\n";
+	std::cout << "  --reconstruction-error -------------------------------- Compute reconstruction error. Make sure, you have Replica at the correct file path.\n";
+	std::cout << "  --feature-type [harriscorner|shitomasi|surf] ---------- Set the feature detection type\n";
+	std::cout << "  --trajectory ------------------------------------------ Set if you want to print the trajectory\n";
+	std::cout << "  --display-pointclout ---------------------------------- Display the pointcloud\n";
 }
 
 int main(int argc, char *argv[])
@@ -54,11 +54,11 @@ int main(int argc, char *argv[])
 	// Default values
 	InitType initType = Standard;
 	FrameToFrameEstimationType estimation = PNP;
-	FacesType facesType = Poisson;
+	FacesType facesType = GreedyProjectionTriangulation;
 	std::string customDatasetPath;
 	bool customPathProvided = false;
-	std::string datasetPath = "../../../Data/rgbd_dataset_freiburg1_xyz/";
 	DatasetName selectedDataset = FreiburgXYZ;
+	std::string datasetPath = datasetNameMap.find("FreiburgXYZ")->second.second;
 	std::string outputPath = "./";
 	bool localBA = false;
 	int processedFrames = 10; // Default number of frames
@@ -140,7 +140,7 @@ int main(int argc, char *argv[])
 			computeReconstructionError = true;
 			reconstructionErrorDatasetPath = argv[++i];
 		}
-		if (arg == "--feature-type" && i + 1 < argc)
+		else if (arg == "--feature-type" && i + 1 < argc)
 		{
 			auto it = featureTypeMap.find(argv[++i]);
 			if (it != featureTypeMap.end())

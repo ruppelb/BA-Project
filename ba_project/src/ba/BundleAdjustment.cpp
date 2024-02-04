@@ -200,8 +200,9 @@ void BundleAdjustment::run()
 		// Search points in neighbor keyframes
 		sfmHelper->searchInNeighbors(currentFrame, &featureProcessor, map);
 
-		if(localBA)
+		if(localBA && map->getKeyFrameCount() % 10 == 0)
 		{
+			std::cout << "Running local optimizer" << std::endl;
 			runLocalBA();
 		}
 
@@ -213,7 +214,7 @@ void BundleAdjustment::run()
 		 << map->getKeyFrames()[0]->getPose() << endl;
 
 	// after processing each frame call the GlobalBAOptimizer
-	if (!localBA && map->getKeyFrameCount() % 10 == 0)
+	if (!localBA)
 	{
 		optimizer->optimizeCamerasAndMapPoints(map);
 	}
@@ -291,4 +292,6 @@ void BundleAdjustment::runLocalBA()
 
 	// optimize the local map
 	optimizer->optimizeCamerasAndMapPoints(localMap);
+
+	delete localMap;
 }

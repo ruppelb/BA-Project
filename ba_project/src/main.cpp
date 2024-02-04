@@ -140,10 +140,15 @@ int main() {
 				MapPoint* mapPoint = lastFrame->getMapPoint(match.queryIdx);
 				if (mapPoint && !lastFrame->isOutlier(match.queryIdx)) {
 					// Keypoint was already matched in previous frame, so 3D position exists
-					// Add frame as reference to mapPoint
-					mapPoint->addObservation(currentFrame, match.trainIdx);
-					// Add mapPoint as reference to frame
-					currentFrame->addAssociatedMapPoint(match.trainIdx, mapPoint);
+
+					float descDist = norm(currentFrame->getDescriptor(match.trainIdx), mapPoint->getDescriptor(), NORM_L2);
+
+					if (descDist < 0.2) {
+						// Add frame as reference to mapPoint
+						mapPoint->addObservation(currentFrame, match.trainIdx);
+						// Add mapPoint as reference to frame
+						currentFrame->addAssociatedMapPoint(match.trainIdx, mapPoint);
+					}
 				}
 			}
 
@@ -177,7 +182,7 @@ int main() {
 
 			if (triangulateMatches.size() > 0) {
 				std::vector<bool> mask;
-				std::vector<Eigen::Vector3f> triangulatePointsPos = sfMHelper->triangulatePoints(lastFrame, currentFrame, &triangulateMatches, mask);
+				std::vector<Eigen::Vector3f> triangulatePointsPos = sfMHelper->triangulatePoints(lastFrame, currentFrame, &triangulateMatches, true, mask);
 
 				//process results
 				for (int j = 0; j < triangulatePointsPos.size(); j++) {
@@ -297,7 +302,11 @@ int main() {
 	//TODO visualize pointcloud with cameras; points from scenemap.mappoints.worldposition; cameras from scenemap.keyframes.pose (if validpose=true)
 	SimpleMesh finalMesh = SimpleMesh(map);
 	finalMesh.writeMesh(std::string("mesh_final.off"));
-	visualizer->~Visualizer();
+
+	if (visualizer) {
+		visualizer->~Visualizer();
+	}
+	
 	
 	cv::destroyAllWindows();
 	return 0;

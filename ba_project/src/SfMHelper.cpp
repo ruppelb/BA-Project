@@ -349,7 +349,7 @@ void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* 
         //triangulate points
         if (triangulateMatches.size() > 0) {
             std::vector<bool> mask;
-            std::vector<Eigen::Vector3f> triangulatePointsPos = triangulatePoints(frame, neighbor, &triangulateMatches, mask);
+            std::vector<Eigen::Vector3f> triangulatePointsPos = triangulatePoints(frame, neighbor, &triangulateMatches,true, mask);
 
             //process results
             for (int j = 0; j < triangulatePointsPos.size(); j++) {
@@ -636,10 +636,19 @@ Eigen::Matrix4f SfMHelper::convertToMatrix4f(cv::Mat R, cv::Mat t) {
     return combined;
 }
 
-std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches, std::vector<bool>& mask) {
-    std::vector<Vector3f> points3D;
+std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches, bool checkBaseline, std::vector<bool>& mask) {
+    std::vector<Vector3f> points3D = std::vector<Vector3f>(matches->size(),Vector3f::Identity());
 
-    mask = std::vector<bool>((*matches).size(), false);
+    mask = std::vector<bool>(matches->size(), false);
+
+    //check if baseline is big enough (compare distance between cameras with median map point depth in frame 2)
+    if (checkBaseline) {
+        float baseLine = (frame2->getWorldPos() - frame1->getWorldPos()).norm();
+        float ratioBaseLine = baseLine / frame2->getMedianMapPointDepth();
+        if (ratioBaseLine < 0.01) {
+            return points3D;
+        }
+    }
 
     // Projection matrices for both frames
     cv::Mat projMatrix1 = getCVProjectionMatrix(frame1);
@@ -669,7 +678,7 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2,
         pt.y = points4D.at<float>(1, i) / points4D.at<float>(3, i);
         pt.z = points4D.at<float>(2, i) / points4D.at<float>(3, i);
         newPoint = Vector3f(pt.x, pt.y, pt.z);
-        points3D.push_back(newPoint);
+        points3D[i] = newPoint;
 
         //sanity check
         //check if in front of both cams
@@ -685,8 +694,10 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2,
         //check distance between projected triangulated and initial points
         float chiThresh = 5.991;
         float sigmaFactor = 1.2;
-        float invSigmaP1 = 1.0 / pow(1.2, frame1->getKeypoint((*matches)[i].queryIdx)->octave);
-        float invSigmaP2 = 1.0 / pow(1.2, frame2->getKeypoint((*matches)[i].trainIdx)->octave);
+        float octaveScale1 = pow(1.2, frame1->getKeypoint((*matches)[i].queryIdx)->octave);
+        float octaveScale2 = pow(1.2, frame2->getKeypoint((*matches)[i].trainIdx)->octave);
+        float invSigmaP1 = 1.0 / octaveScale1;
+        float invSigmaP2 = 1.0 / octaveScale2;
 
         Vector2f pixel1 = (frame1->getIntrinsics() * camCoord1).hnormalized();
         Vector2f pixel2 = (frame2->getIntrinsics() * camCoord2).hnormalized();
@@ -699,9 +710,23 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2,
         float chiSquare1 = squaredDist1 * invSigmaP1;
         float chiSquare2 = squaredDist2 * invSigmaP2;
 
-        //TODO: Check scale consistency???
+        if (chiSquare1 > chiThresh || chiSquare2 > chiThresh) {
+            badCounter++;
+        }
 
-        if (chiSquare1 <= chiThresh && chiSquare2 <= chiThresh) {
+        //Check scale consistency (assure that ratio of distances is roughly equal to inverse ratio of octave scales)
+        float worldDist1 = (newPoint - frame1->getWorldPos()).norm();
+        float worldDist2 = (newPoint - frame2->getWorldPos()).norm();
+
+        if (worldDist1 == 0 || worldDist2 == 0) {
+            badCounter++;
+        }
+
+        float ratioOctaveScale = octaveScale2 / octaveScale1;
+        float ratioWorldDist = worldDist1 / worldDist2;
+        float ratioFactor = 1.5f;
+
+        if (ratioWorldDist * ratioFactor >= ratioOctaveScale && ratioWorldDist <= ratioOctaveScale * ratioFactor) {
             mask[i] = true;
         }
         else {

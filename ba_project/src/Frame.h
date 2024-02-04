@@ -44,10 +44,13 @@ public:
 	vector<cv::Point2f> getCorners();
 	bool isOutlier(int index);
 	int getID();
+	Vector3f getWorldPos();
 
 	void addCovisibilityFrame(Frame* pKF, const int& weight);
 	void updateCovisibilityGraph();
 	std::vector<Frame*> getBestCovisibilityFrames(int n);
+	
+	float getMedianMapPointDepth();
 
 	template <typename T>
 	std::ostream& operator << (std::ostream& outs)

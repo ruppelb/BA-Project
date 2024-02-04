@@ -179,6 +179,11 @@ int Frame::getID()
 	return m_frameID;
 }
 
+Vector3f Frame::getWorldPos()
+{
+	return m_pose.block(0,3,3,1);
+}
+
 void Frame::addCovisibilityFrame(Frame* pKF, const int& weight)
 {
 	std::map<Frame*, int> covisibilityWeights;
@@ -298,6 +303,29 @@ std::vector<Frame*> Frame::getBestCovisibilityFrames(int n)
 	}
 
 	return std::vector<Frame*>(m_orderedCovisibilityFrames.begin(), m_orderedCovisibilityFrames.begin()+n);
+}
+
+float Frame::getMedianMapPointDepth()
+{
+	std::vector<MapPoint*> mapPoints;
+	Matrix4f extr;
+	{
+		std::lock_guard<std::mutex> lock(m_frameMutex);
+		extr = m_pose.inverse();
+		mapPoints = m_mapPoints;
+	}
+
+	std::vector<float> depths;
+	depths.reserve(mapPoints.size());
+	for (int i = 0; i < mapPoints.size(); i++) {
+		if (mapPoints[i]) {
+			depths.push_back((extr * mapPoints[i]->getPosition().homogeneous()).hnormalized().z());
+		}
+	}
+
+	std::sort(depths.begin(), depths.end());
+
+	return depths[(depths.size() - 1)/2];
 }
 
 

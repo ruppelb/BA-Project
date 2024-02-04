@@ -22,7 +22,7 @@ public:
 
     Eigen::Matrix4f convertToMatrix4f(cv::Mat R, cv::Mat t);
 
-    std::vector<Vector3f> triangulatePoints(Frame* frame1, Frame* frame2, std::vector<cv::DMatch> *matches, std::vector<bool>& mask);
+    std::vector<Vector3f> triangulatePoints(Frame* frame1, Frame* frame2, std::vector<cv::DMatch> *matches, bool checkBaseline, std::vector<bool>& mask);
 
     cv::Mat getCVProjectionMatrix(Frame* frame);
 

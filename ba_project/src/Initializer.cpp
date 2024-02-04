@@ -118,7 +118,7 @@ bool Initializer::initWithGTDepth(Frame* currentFrame, std::vector<DMatch> match
      
     //triangulate remaining matches
 	std::vector<bool> mask;
-    std::vector<Vector3f> remainingPoints = m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &noMapPointInRef, mask);
+    std::vector<Vector3f> remainingPoints = m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &noMapPointInRef,false, mask);
     for (int i = 0; i < remainingPoints.size(); i++) {
 		if (mask[i]) {
 			// Create Map point and associate with frames
@@ -172,7 +172,7 @@ void Initializer::initMap(Frame* currentFrame, std::vector<DMatch> matches)
 {
 	// Triangulate initial 3D points
 	std::vector<bool> mask;
-	std::vector<Vector3f> initialPoints = m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &matches, mask);
+	std::vector<Vector3f> initialPoints = m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &matches, false, mask);
 	
 	// Add initial frames and points to the map
 	m_sceneMap->addKeyFrame(m_refFrame);

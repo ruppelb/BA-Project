@@ -187,27 +187,9 @@ int main() {
 			}
 
 			if (triangulateMatches.size() > 0) {
-				std::vector<bool> mask;
-				std::vector<Eigen::Vector3f> triangulatePointsPos = sfMHelper->triangulatePoints(lastFrame, currentFrame, &triangulateMatches, true, mask);
-
-				//process results
-				for (int j = 0; j < triangulatePointsPos.size(); j++) {
-					if (mask[j]) {
-						cv::DMatch match = triangulateMatches[j];
-						// Create new MapPoint
-						MapPoint* newMapPoint = new MapPoint(triangulatePointsPos[j], lastFrame, match.queryIdx);
-
-						// Add other frame as observation
-						newMapPoint->addObservation(currentFrame, match.trainIdx);
-
-						// Add newMapPoint reference to both frames
-						lastFrame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
-						currentFrame->addAssociatedMapPoint(match.trainIdx, newMapPoint);
-
-						map->addMapPoint(newMapPoint);
-					}
-				}
+				sfMHelper->triangulatePoints(lastFrame, currentFrame, &triangulateMatches, map, true);
 			}
+
 
 			// Add frame to scene
 			// TODO: Select which frames become keyframes

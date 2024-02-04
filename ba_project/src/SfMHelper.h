@@ -22,7 +22,7 @@ public:
 
     Eigen::Matrix4f convertToMatrix4f(cv::Mat R, cv::Mat t);
 
-    std::vector<Vector3f> triangulatePoints(Frame* frame1, Frame* frame2, std::vector<cv::DMatch> *matches, bool checkBaseline, std::vector<bool>& mask);
+    void triangulatePoints(Frame* frame1, Frame* frame2, std::vector<cv::DMatch> *matches, SceneMap* map, bool checkBaseline);
 
     cv::Mat getCVProjectionMatrix(Frame* frame);
 
@@ -31,8 +31,11 @@ public:
 
     // Function to get initial pose from constant speed assumption
     Eigen::Matrix4f getPoseFromConstantSpeed(SceneMap *map);
+
+    void cullRecentMapPoints(Frame* currentFrame);
 private:
     EstimationType estimation;
+    std::vector<MapPoint*> m_recentlyAddedPoints;
 
     Eigen::Matrix4f estimatePoseUsingPnP(Frame* frame, std::map<int, int> pnp_to_frame_points, std::vector<cv::Point3f>& objectPoints,
                                               std::vector<cv::Point2f>& imagePoints,

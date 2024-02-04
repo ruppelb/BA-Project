@@ -431,27 +431,7 @@ void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* 
 
         //triangulate points
         if (triangulateMatches.size() > 0) {
-            std::vector<bool> mask;
-            std::vector<Eigen::Vector3f> triangulatePointsPos = triangulatePoints(frame, neighbor, &triangulateMatches,true, mask);
-
-            //process results
-            for (int j = 0; j < triangulatePointsPos.size(); j++) {
-                if (mask[j]) {
-                    cv::DMatch match = triangulateMatches[j];
-                    // Create new MapPoint
-                    MapPoint* newMapPoint = new MapPoint(triangulatePointsPos[j], frame, match.queryIdx);
-
-                    // Add other frame as observation
-                    newMapPoint->addObservation(neighbor, match.trainIdx);
-
-                    // Add newMapPoint reference to both frames
-                    frame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
-                    neighbor->addAssociatedMapPoint(match.trainIdx, newMapPoint);
-
-                    map->addMapPoint(newMapPoint);
-                }
-            }
-
+            triangulatePoints(frame, neighbor, &triangulateMatches,map,true);
         }
 
     }
@@ -719,17 +699,14 @@ Eigen::Matrix4f SfMHelper::convertToMatrix4f(cv::Mat R, cv::Mat t) {
     return combined;
 }
 
-std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches, bool checkBaseline, std::vector<bool>& mask) {
-    std::vector<Vector3f> points3D = std::vector<Vector3f>(matches->size(),Vector3f::Identity());
-
-    mask = std::vector<bool>(matches->size(), false);
+void SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches, SceneMap* map, bool checkBaseline) {
 
     //check if baseline is big enough (compare distance between cameras with median map point depth in frame 2)
     if (checkBaseline) {
         float baseLine = (frame2->getWorldPos() - frame1->getWorldPos()).norm();
         float ratioBaseLine = baseLine / frame2->getMedianMapPointDepth();
         if (ratioBaseLine < 0.01) {
-            return points3D;
+            return;
         }
     }
 
@@ -761,7 +738,6 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2,
         pt.y = points4D.at<float>(1, i) / points4D.at<float>(3, i);
         pt.z = points4D.at<float>(2, i) / points4D.at<float>(3, i);
         newPoint = Vector3f(pt.x, pt.y, pt.z);
-        points3D[i] = newPoint;
 
         //sanity check
         //check if in front of both cams
@@ -795,6 +771,7 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2,
 
         if (chiSquare1 > chiThresh || chiSquare2 > chiThresh) {
             badCounter++;
+            continue;
         }
 
         //Check scale consistency (assure that ratio of distances is roughly equal to inverse ratio of octave scales)
@@ -803,22 +780,32 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2,
 
         if (worldDist1 == 0 || worldDist2 == 0) {
             badCounter++;
+            continue;
         }
 
         float ratioOctaveScale = octaveScale2 / octaveScale1;
         float ratioWorldDist = worldDist1 / worldDist2;
         float ratioFactor = 1.5f;
 
-        if (ratioWorldDist * ratioFactor >= ratioOctaveScale && ratioWorldDist <= ratioOctaveScale * ratioFactor) {
-            mask[i] = true;
-        }
-        else {
+        if (ratioWorldDist * ratioFactor < ratioOctaveScale || ratioWorldDist > ratioOctaveScale * ratioFactor) {
             badCounter++;
+            continue;
         }
-    }
 
+        //triangulate point
+        MapPoint* newMapPoint = new MapPoint(newPoint, frame1, (*matches)[i].queryIdx);
+
+        // Add other frame as observation
+        newMapPoint->addObservation(frame2, (*matches)[i].trainIdx);
+
+        // Add newMapPoint reference to both frames
+        frame1->addAssociatedMapPoint((*matches)[i].queryIdx, newMapPoint);
+        frame2->addAssociatedMapPoint((*matches)[i].trainIdx, newMapPoint);
+
+        map->addMapPoint(newMapPoint);
+        m_recentlyAddedPoints.push_back(newMapPoint);
+    }
     //std::cout << "Sorted out: " << badCounter << " points of " << matches->size() << endl;
-    return points3D;
 }
 
 cv::Mat SfMHelper::getCVProjectionMatrix(Frame* frame){
@@ -907,4 +894,8 @@ Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map){
     Eigen::Matrix4f predictedNextPose = lastPose * avgDiff;
 
     return predictedNextPose;
+}
+
+void SfMHelper::cullRecentMapPoints(Frame* currentFrame)
+{
 }

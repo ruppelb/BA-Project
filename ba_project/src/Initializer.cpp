@@ -117,23 +117,8 @@ bool Initializer::initWithGTDepth(Frame* currentFrame, std::vector<DMatch> match
 	cout << "Relative GT Pose \n" << relGTPose << endl;
      
     //triangulate remaining matches
-	std::vector<bool> mask;
-    std::vector<Vector3f> remainingPoints = m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &noMapPointInRef,false, mask);
-    for (int i = 0; i < remainingPoints.size(); i++) {
-		if (mask[i]) {
-			// Create Map point and associate with frames
-			DMatch m = noMapPointInRef[i];
-			Vector3f p = remainingPoints[i];
-
-			MapPoint* mapPoint = new MapPoint(p, m_refFrame, m.queryIdx);
-			mapPoint->addObservation(currentFrame, m.trainIdx);
-
-			m_refFrame->addAssociatedMapPoint(m.queryIdx, mapPoint);
-			currentFrame->addAssociatedMapPoint(m.trainIdx, mapPoint);
-
-			m_sceneMap->addMapPoint(mapPoint);
-		}
-    }
+    m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &noMapPointInRef,m_sceneMap,false);
+ 
 
 	//add keyframes
 	m_sceneMap->addKeyFrame(m_refFrame);
@@ -170,35 +155,22 @@ bool Initializer::initPose(Frame* currentFrame, std::vector<DMatch> matches) {
 
 void Initializer::initMap(Frame* currentFrame, std::vector<DMatch> matches)
 {
+	//sort out outliers
+	std::vector<DMatch> triangulateMatches;
+	for (auto& match : matches) {
+		if (!m_refFrame->isOutlier(match.queryIdx) && !currentFrame->isOutlier(match.trainIdx)) {
+			triangulateMatches.push_back(match);
+		}
+	}
+
 	// Triangulate initial 3D points
-	std::vector<bool> mask;
-	std::vector<Vector3f> initialPoints = m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &matches, false, mask);
+	if (triangulateMatches.size() > 0) {
+		m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &triangulateMatches, m_sceneMap, false);
+	}
 	
 	// Add initial frames and points to the map
 	m_sceneMap->addKeyFrame(m_refFrame);
 	m_sceneMap->addKeyFrame(currentFrame);
-
-	for (size_t i = 0; i < initialPoints.size(); ++i) {
-		if (mask[i]) {
-			Vector3f point = initialPoints[i];
-			DMatch match = (matches)[i];
-
-			int frame1Index = match.queryIdx;
-			int frame2Index = match.trainIdx;
-
-			//check for outliers
-			if (!m_refFrame->isOutlier(frame1Index) && !currentFrame->isOutlier(frame2Index)) {
-				MapPoint* mapPoint = new MapPoint(point, m_refFrame, frame1Index);
-				m_sceneMap->addMapPoint(mapPoint);
-				mapPoint->addObservation(currentFrame, frame2Index);
-
-				m_refFrame->addAssociatedMapPoint(frame1Index, mapPoint);
-				currentFrame->addAssociatedMapPoint(frame2Index, mapPoint);
-			}
-
-			//std::cout << "MapPoint Position: " << point.x() << ", " << point.y() << ", " << point.z() << ", index in frame1: " << frame1Index << ", index in frame2: " << frame2Index << std::endl;
-		}
-	}
 
 	//Global BA
 	GlobalBAOptimizerAngles optimizer = GlobalBAOptimizerAngles();

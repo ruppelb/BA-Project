@@ -1,7 +1,7 @@
 #include "Visualizer.h"
 
-Visualizer::Visualizer(SceneMap* map, bool displayOutliers)
-	:m_map(map), m_stop(false), m_displayOutliers(displayOutliers)
+Visualizer::Visualizer(SceneMap* map, bool displayViewingNormals, bool displayOutliers)
+	:m_map(map), m_stop(false), m_displayOutliers(displayOutliers), m_displayViewingNormals(displayViewingNormals)
 {
 	//start thread
 	//visualizer->processEvents()
@@ -24,6 +24,7 @@ void Visualizer::processEvents()
 	m_viewer->setCameraClipDistances(0.1, 1.0);
 	inlierCloud = pcl::PointCloud<pcl::PointXYZRGB>::Ptr(new pcl::PointCloud<pcl::PointXYZRGB>);
 	outlierCloud = pcl::PointCloud<pcl::PointXYZ>::Ptr(new pcl::PointCloud<pcl::PointXYZ>);
+	inlierNormalCloud = pcl::PointCloud <pcl::Normal>::Ptr(new pcl::PointCloud <pcl::Normal>);
 
 	while (!m_viewer->wasStopped() && !m_stop) {
 		m_viewer->spinOnce(100);
@@ -51,6 +52,7 @@ void Visualizer::onRender()
 		//delete old data
 		m_viewer->removePointCloud("inliers");
 		m_viewer->removePointCloud("outliers");
+		m_viewer->removePointCloud("inlierNormals");
 		m_viewer->removeAllShapes();
 
 		//gather data from sceneMap
@@ -59,11 +61,13 @@ void Visualizer::onRender()
 		//clear inlier and outlier clouds
 		inlierCloud->clear();
 		outlierCloud->clear();
+		inlierNormalCloud->clear();
 
 		if (map_points.size() > 0) {
 			// add mappoints
 			for (int idx = 0; idx < map_points.size(); ++idx) {
 				Vector3f position = map_points[idx]->getPosition();
+				Vector3f viewNormal = map_points[idx]->getViewingDirection()*-1.;
 				// go through map of all observing frames for the map point and check if they are outliers
 				bool isOutlier = false;
 				for (auto& pair : *(map_points[idx]->getObservingKeyframes())) {
@@ -79,7 +83,12 @@ void Visualizer::onRender()
 				if (!isOutlier) {
 					// get color from reference frame
 					Vector4uc color = map_points[idx]->getReferenceColor();
+					/*
+					if (map_points[idx]->getNumObserved() == 2) {
+						color = Vector4uc(0,255,0,255);
+					}*/
 					inlierCloud->push_back(pcl::PointXYZRGB(position.x(), position.y(), position.z(), color.x(), color.y(), color.z()));
+					inlierNormalCloud->push_back(pcl::Normal(viewNormal.x(), viewNormal.y(), viewNormal.z()));
 				}
 				else {
 					outlierCloud->push_back(pcl::PointXYZ(position.x(), position.y(), position.z()));
@@ -88,7 +97,12 @@ void Visualizer::onRender()
 
 			pcl::visualization::PointCloudColorHandlerRGBField<pcl::PointXYZRGB> rgb(inlierCloud);
 			m_viewer->addPointCloud<pcl::PointXYZRGB>(inlierCloud, rgb, "inliers");
-			m_viewer->setPointCloudRenderingProperties(pcl::visualization::PCL_VISUALIZER_POINT_SIZE, 1, "inliers");
+			m_viewer->setPointCloudRenderingProperties(pcl::visualization::PCL_VISUALIZER_POINT_SIZE, 3, "inliers");
+
+			if (m_displayViewingNormals) {
+				m_viewer->addPointCloudNormals<pcl::PointXYZRGB, pcl::Normal>(inlierCloud, inlierNormalCloud, 1, 0.007, "inlierNormals");
+			}
+			
 			if (m_displayOutliers) {
 				pcl::visualization::PointCloudColorHandlerCustom<pcl::PointXYZ> singleColor(outlierCloud, 255, 0, 0);
 				m_viewer->addPointCloud<pcl::PointXYZ>(outlierCloud, singleColor, "outliers");

@@ -13,33 +13,45 @@
 
 class Frame;
 
-enum FeatureType {HarrisCorner,ShiTomasi,SURF,None};
+enum FeatureType
+{
+	HarrisCorner,
+	ShiTomasi,
+	SURF,
+	None
+};
 
 using namespace std;
 
-class FeatureProcessor {
+// Class to process features in the frame and match them
+class FeatureProcessor
+{
 
 public:
+	FeatureProcessor() {}
 
-	FeatureProcessor() { }
-
-	~FeatureProcessor() {
+	~FeatureProcessor()
+	{
 		m_surfDetector.reset();
 	}
 
+	// Initialize the feature processor
 	bool init(FeatureType type, bool drawMatches, bool drawFeatures = false);
 
-	void preprocessFrame(Frame* frame);
+	// Preprocess the frame
+	void preprocessFrame(Frame *frame);
 
-	vector<cv::DMatch> matchFeatures(Frame* frame1, Frame* frame2, float ratioThresh = 0.7f);
+	// Detect features between frames and return the matches
+	vector<cv::DMatch> matchFeatures(Frame *frame1, Frame *frame2, float ratioThresh = 0.7f);
 
-	void detectFeatures(Frame* frame);
+	// Detect features in the frame
+	void detectFeatures(Frame *frame);
 
-	void harrisCorner(Frame* frame);
+	void harrisCorner(Frame *frame);
 
-	void shiTomasi(Frame* frame);
+	void shiTomasi(Frame *frame);
 
-	void surf(Frame* frame);
+	void surf(Frame *frame);
 
 private:
 	FeatureType m_featureType = None;

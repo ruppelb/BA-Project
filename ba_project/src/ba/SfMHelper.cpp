@@ -2,25 +2,29 @@
 
 using namespace cv;
 
-Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(Frame* frame, std::map<int, int> pnp_to_frame_points, std::vector<cv::Point3f>& objectPoints,
-                                     std::vector<cv::Point2f>& imagePoints,
-                                     cv::Mat& cameraMatrix) {
+Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(Frame *frame, std::map<int, int> pnp_to_frame_points, std::vector<cv::Point3f> &objectPoints,
+                                                std::vector<cv::Point2f> &imagePoints,
+                                                cv::Mat &cameraMatrix)
+{
     Eigen::Matrix4f eigenMatrix = Matrix4f::Identity();
 
-    if (objectPoints.empty() || imagePoints.empty()) {
+    if (objectPoints.empty() || imagePoints.empty())
+    {
         return eigenMatrix;
     }
 
     std::cout << "Image Points: " << imagePoints.size() << "; Object Points: " << objectPoints.size() << " objectPoints." << std::endl;
-    
-    //minimum of 6 points required
-    if (imagePoints.size() >= 6) {
+
+    // minimum of 6 points required
+    if (imagePoints.size() >= 6)
+    {
         // SolvePnP
         cv::Mat distCoeffs;
         cv::Mat rvec;
-        cv::Mat tvec = cv::Mat(3, 1, CV_32F);;
+        cv::Mat tvec = cv::Mat(3, 1, CV_32F);
+        ;
 
-        //initialize rvec, tvec with intitial pose estimate
+        // initialize rvec, tvec with intitial pose estimate
         Matrix4f initialExtr = frame->getPose().inverse();
         Eigen::Matrix3f rot = initialExtr.block(0, 0, 3, 3);
         Vector3f trans = initialExtr.block(0, 3, 3, 1);
@@ -31,27 +35,32 @@ Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(Frame* frame, std::map<int, int>
         cv::Mat rotMat;
         cv::eigen2cv(rot, rotMat);
         cv::Rodrigues(rotMat, rvec);
-        
+
         float norm = 1000000;
         std::vector<int> inliers;
         bool success = false;
         cv::Mat tvecOpt;
         cv::Mat rvecOpt;
 
-        //avoid huge norm by just going again
-        while (true) {
+        // avoid huge norm by just going again
+        while (true)
+        {
             tvecOpt = tvec.clone();
             rvecOpt = rvec.clone();
             success = cv::solvePnPRansac(objectPoints, imagePoints, cameraMatrix, distCoeffs, tvecOpt, rvecOpt, true, 100, 8.0, 0.99, inliers, SOLVEPNP_ITERATIVE);
             norm = cv::norm(tvecOpt, cv::NORM_L2);
-            if (norm < 100) {
+            if (norm < 100)
+            {
                 break;
             }
         }
-        
-        if (success) {
-            for (int i = 0; i < inliers.size(); i++) {
-                if (inliers[i] == 0) {
+
+        if (success)
+        {
+            for (int i = 0; i < inliers.size(); i++)
+            {
+                if (inliers[i] == 0)
+                {
                     // convert index from pnp to frame
                     int frame_index = pnp_to_frame_points[i];
                     frame->setOutlier(frame_index);
@@ -79,18 +88,21 @@ Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(Frame* frame, std::map<int, int>
     return eigenMatrix;
 }
 
-void SfMHelper::estimatePoseUsingBA(Frame* frame)
+void SfMHelper::estimatePoseUsingBA(Frame *frame)
 {
-    cout << "Initial Pose \n" << frame->getPose() << endl;
-    //optimize pose with motion only BA
+    cout << "Initial Pose \n"
+         << frame->getPose() << endl;
+    // optimize pose with motion only BA
     MotionOnlyBAOptimizerAngles optimizer = MotionOnlyBAOptimizerAngles();
     optimizer.setNbOfIterations(4);
     optimizer.optimizeCameraPose(frame);
 
-    cout << "Optimized Pose \n" << frame->getPose() << endl;
+    cout << "Optimized Pose \n"
+         << frame->getPose() << endl;
 }
 
-bool SfMHelper::triangulatePoint(Frame* frame1, Frame* frame2, cv::Point2f point1, cv::Point2f point2, Vector3f& out) {
+bool SfMHelper::triangulatePoint(Frame *frame1, Frame *frame2, cv::Point2f point1, cv::Point2f point2, Vector3f &out)
+{
     cv::Mat projMatrix1 = getCVProjectionMatrix(frame1);
     cv::Mat projMatrix2 = getCVProjectionMatrix(frame2);
     cv::Point3d outPoint;
@@ -108,55 +120,58 @@ bool SfMHelper::triangulatePoint(Frame* frame1, Frame* frame2, cv::Point2f point
 
     out = Eigen::Vector3f(outPoint.x, outPoint.y, outPoint.z);
 
-    //sanity check
+    // sanity check
     Vector3f camCoord1 = (frame1->getPose().inverse() * out.homogeneous()).hnormalized();
     Vector3f camCoord2 = (frame2->getPose().inverse() * out.homogeneous()).hnormalized();
 
     return camCoord1.z() > 0. && camCoord2.z() > 0.;
 }
 
-
-void SfMHelper::estimatePose(Frame* frame) {
+void SfMHelper::estimatePose(Frame *frame)
+{
     switch (estimation)
     {
-        case PNP:
+    case PNP:
+    {
+        // convert data to opencv
+        std::vector<cv::Point3f> objectPoints;
+        std::vector<cv::Point2f> imagePoints;
+
+        // loop through all map points in frame by index, add them to object points and image points if not an outlier, otherwise skip, make sure to adjust index accordingly
+        std::map<int, int> pnp_to_frame_points;
+        // get map points from frame
+
+        int pnp_index = 0;
+        for (int i = 0; i < frame->getKeypointCount(); i++)
+        {
+            if (!frame->isOutlier(i) && frame->getMapPoint(i))
             {
-                //convert data to opencv
-                std::vector<cv::Point3f> objectPoints;
-                std::vector<cv::Point2f> imagePoints;
+                pnp_to_frame_points[pnp_index] = i;
+                pnp_index++;
+                Eigen::Vector3f objectPointEigen = frame->getMapPoint(i)->getPosition();
+                cv::Point3f objectPointCV(objectPointEigen.x(), objectPointEigen.y(), objectPointEigen.z());
+                objectPoints.push_back(objectPointCV);
 
-                // loop through all map points in frame by index, add them to object points and image points if not an outlier, otherwise skip, make sure to adjust index accordingly
-                std::map<int, int> pnp_to_frame_points;
-                // get map points from frame 
-
-                int pnp_index = 0;
-                for (int i = 0; i < frame->getKeypointCount(); i++) {
-                    if (!frame->isOutlier(i) && frame->getMapPoint(i)) {
-                        pnp_to_frame_points[pnp_index] = i;
-                        pnp_index++;
-                        Eigen::Vector3f objectPointEigen = frame->getMapPoint(i)->getPosition();
-                        cv::Point3f objectPointCV(objectPointEigen.x(), objectPointEigen.y(), objectPointEigen.z());
-                        objectPoints.push_back(objectPointCV);
-
-                        Eigen::Vector2f imagePointEigen = frame->getMapPoint(i)->getCorresponding2DKeyPointPosition(frame);
-                        cv::Point2f imagePointCV(imagePointEigen.x(), imagePointEigen.y());
-                        imagePoints.push_back(imagePointCV);
-                    }
-                }
-                cv::Mat cvintrinsics;
-                cv::eigen2cv(frame->getIntrinsics(), cvintrinsics);
-                frame->setPose(estimatePoseUsingPnP(frame, pnp_to_frame_points, objectPoints, imagePoints, cvintrinsics));
+                Eigen::Vector2f imagePointEigen = frame->getMapPoint(i)->getCorresponding2DKeyPointPosition(frame);
+                cv::Point2f imagePointCV(imagePointEigen.x(), imagePointEigen.y());
+                imagePoints.push_back(imagePointCV);
             }
-            break;
-        case BA:
-            estimatePoseUsingBA(frame);
-            break;
-        default:
-            break;
+        }
+        cv::Mat cvintrinsics;
+        cv::eigen2cv(frame->getIntrinsics(), cvintrinsics);
+        frame->setPose(estimatePoseUsingPnP(frame, pnp_to_frame_points, objectPoints, imagePoints, cvintrinsics));
+    }
+    break;
+    case BA:
+        estimatePoseUsingBA(frame);
+        break;
+    default:
+        break;
     }
 }
 
-Matrix4f SfMHelper::setUpDebugCam(std::vector<cv::Point3f> p3d, std::vector<Point2f>& points1, std::vector<Point2f>& points2, cv::Mat& intr) {
+Matrix4f SfMHelper::setUpDebugCam(std::vector<cv::Point3f> p3d, std::vector<Point2f> &points1, std::vector<Point2f> &points2, cv::Mat &intr)
+{
     points1.clear();
     points2.clear();
 
@@ -179,81 +194,89 @@ Matrix4f SfMHelper::setUpDebugCam(std::vector<cv::Point3f> p3d, std::vector<Poin
 
     cv::Mat rMat;
     cv::Rodrigues(rvecDeg * CV_PI / 180, rMat);
-    //std::cout << "-------------------------------------------\n";
-    //std::cout << "Ground truth:\n";
+    // std::cout << "-------------------------------------------\n";
+    // std::cout << "Ground truth:\n";
 
-    //std::cout << "K = \n" << intr << std::endl << std::endl;
+    // std::cout << "K = \n" << intr << std::endl << std::endl;
     Matrix4f extr = convertToMatrix4f(rMat, t);
-    //cout << extr.inverse() << endl;
+    // cout << extr.inverse() << endl;
 
     // project on both cameras
     cv::projectPoints(p3d,
-        cv::Mat1d::zeros(3, 1),
-        cv::Mat1d::zeros(3, 1),
-        intr,
-        cv::Mat(),
-        points1);
+                      cv::Mat1d::zeros(3, 1),
+                      cv::Mat1d::zeros(3, 1),
+                      intr,
+                      cv::Mat(),
+                      points1);
 
     cv::projectPoints(p3d,
-        rvecDeg * CV_PI / 180,
-        t,
-        intr,
-        cv::Mat(),
-        points2);
+                      rvecDeg * CV_PI / 180,
+                      t,
+                      intr,
+                      cv::Mat(),
+                      points2);
     return extr;
 }
 
-void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* map)
+void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *map)
 {
-    std::vector<Frame*> allNeighbors;
-    //get best covisibility frames
-    std::vector<Frame*> covisibleFrames = frame->getBestCovisibilityFrames(20);
-    allNeighbors.insert(allNeighbors.begin(),covisibleFrames.begin(), covisibleFrames.end());
+    std::vector<Frame *> allNeighbors;
+    // get best covisibility frames
+    std::vector<Frame *> covisibleFrames = frame->getBestCovisibilityFrames(20);
+    allNeighbors.insert(allNeighbors.begin(), covisibleFrames.begin(), covisibleFrames.end());
 
-    //also look in neighbors of best covisible frames
-    for (int i = 0; i < covisibleFrames.size(); i++) {
-        
-        std::vector<Frame*> ccFrames = covisibleFrames[i]->getBestCovisibilityFrames(5);
+    // also look in neighbors of best covisible frames
+    for (int i = 0; i < covisibleFrames.size(); i++)
+    {
 
-        for (int j = 0; j < ccFrames.size(); j++) {
-            Frame* covisibleFrame = ccFrames[j];
+        std::vector<Frame *> ccFrames = covisibleFrames[i]->getBestCovisibilityFrames(5);
+
+        for (int j = 0; j < ccFrames.size(); j++)
+        {
+            Frame *covisibleFrame = ccFrames[j];
 
             if (covisibleFrame == frame)
                 continue;
 
-            if (std::find(allNeighbors.begin(), allNeighbors.end(), covisibleFrame) == allNeighbors.end()) {
-                //insert to
+            if (std::find(allNeighbors.begin(), allNeighbors.end(), covisibleFrame) == allNeighbors.end())
+            {
+                // insert to
                 allNeighbors.push_back(covisibleFrame);
             }
         }
     }
-    
+
     int triaCount = 0;
     int fusedCount = 0;
     int transferredToFrame = 0;
     int transferredToNeighbor = 0;
-    for (int i = 0; i < allNeighbors.size(); i++) {
-        Frame* neighbor = allNeighbors[i];
+    for (int i = 0; i < allNeighbors.size(); i++)
+    {
+        Frame *neighbor = allNeighbors[i];
 
-        //compute matches
+        // compute matches
         std::vector<cv::DMatch> matches = fp->matchFeatures(frame, neighbor);
-        //process matches
-        for (int j = 0; j < matches.size(); j++) {
+        // process matches
+        for (int j = 0; j < matches.size(); j++)
+        {
             DMatch match = matches[j];
 
             int indFrame = match.queryIdx;
             int indNeighbor = match.trainIdx;
 
-            if (!frame->isOutlier(indFrame) && !neighbor->isOutlier(indNeighbor)) {
+            if (!frame->isOutlier(indFrame) && !neighbor->isOutlier(indNeighbor))
+            {
 
-                MapPoint* frameMP = frame->getMapPoint(indFrame);
-                MapPoint* neighborMP = neighbor->getMapPoint(indNeighbor);
-                //no points associated => triangulate new point
-                if (!frameMP && !neighborMP) {
-                    
+                MapPoint *frameMP = frame->getMapPoint(indFrame);
+                MapPoint *neighborMP = neighbor->getMapPoint(indNeighbor);
+                // no points associated => triangulate new point
+                if (!frameMP && !neighborMP)
+                {
+
                     Vector3f newMPpos;
-                    if (triangulatePoint(frame,neighbor, frame->getKeypoint(indFrame)->pt, neighbor->getKeypoint(indNeighbor)->pt, newMPpos)) {
-                        MapPoint* newMP = new MapPoint(newMPpos, frame, indFrame);
+                    if (triangulatePoint(frame, neighbor, frame->getKeypoint(indFrame)->pt, neighbor->getKeypoint(indNeighbor)->pt, newMPpos))
+                    {
+                        MapPoint *newMP = new MapPoint(newMPpos, frame, indFrame);
                         newMP->addObservation(neighbor, indNeighbor);
 
                         frame->addAssociatedMapPoint(indFrame, newMP);
@@ -263,16 +286,19 @@ void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* 
                         triaCount++;
                     }
                 }
-                else if (!frameMP && neighborMP) {
+                else if (!frameMP && neighborMP)
+                {
 
-                    //check if neighborMP is not already observed by frame
-                    if (!neighborMP->isObservedBy(frame)) {
-                        //neighborMP has associated map point => add reference to frameMP
+                    // check if neighborMP is not already observed by frame
+                    if (!neighborMP->isObservedBy(frame))
+                    {
+                        // neighborMP has associated map point => add reference to frameMP
                         neighborMP->addObservation(frame, indFrame);
                         frame->addAssociatedMapPoint(indFrame, neighborMP);
                     }
-                    else {
-                        //check descriptor distance to MP of both observations
+                    else
+                    {
+                        // check descriptor distance to MP of both observations
                         int indObserved = neighborMP->getObservedIndex(frame);
                         cv::Mat descObserved = frame->getDescriptor(indObserved);
                         cv::Mat descMatched = frame->getDescriptor(indFrame);
@@ -280,28 +306,32 @@ void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* 
                         float distObserved = norm(descObserved, neighborMP->getDescriptor(), NORM_L2);
                         float distMatched = norm(descMatched, neighborMP->getDescriptor(), NORM_L2);
 
-                        //only update if new match is better than old
-                        if (distMatched < distObserved) {
-                            //reassign match in keyframe
+                        // only update if new match is better than old
+                        if (distMatched < distObserved)
+                        {
+                            // reassign match in keyframe
                             frame->eraseAssociatedMapPoint(indObserved);
                             frame->addAssociatedMapPoint(indFrame, neighborMP);
 
-                            //reassign match in mapPoint
+                            // reassign match in mapPoint
                             neighborMP->replaceObservation(frame, indFrame);
                         }
                     }
                     transferredToFrame++;
                 }
-                else if (!neighborMP && frameMP){
-                    
-                    //check if frameMP is not already observed by neighbor
-                    if (!frameMP->isObservedBy(neighbor)) {
-                        //frameMP has associated map point => add reference to neighborMP
+                else if (!neighborMP && frameMP)
+                {
+
+                    // check if frameMP is not already observed by neighbor
+                    if (!frameMP->isObservedBy(neighbor))
+                    {
+                        // frameMP has associated map point => add reference to neighborMP
                         frameMP->addObservation(neighbor, indNeighbor);
                         neighbor->addAssociatedMapPoint(indNeighbor, frameMP);
                     }
-                    else {
-                        //check descriptor distance to MP of both observations
+                    else
+                    {
+                        // check descriptor distance to MP of both observations
                         int indObserved = frameMP->getObservedIndex(neighbor);
                         cv::Mat descObserved = neighbor->getDescriptor(indObserved);
                         cv::Mat descMatched = neighbor->getDescriptor(indNeighbor);
@@ -309,29 +339,35 @@ void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* 
                         float distObserved = norm(descObserved, frameMP->getDescriptor(), NORM_L2);
                         float distMatched = norm(descMatched, frameMP->getDescriptor(), NORM_L2);
 
-                        //only update if new match is better than old
-                        if (distMatched < distObserved) {
-                            //reassign match in keyframe
+                        // only update if new match is better than old
+                        if (distMatched < distObserved)
+                        {
+                            // reassign match in keyframe
                             neighbor->eraseAssociatedMapPoint(indObserved);
                             neighbor->addAssociatedMapPoint(indNeighbor, frameMP);
 
-                            //reassign match in mapPoint
+                            // reassign match in mapPoint
                             frameMP->replaceObservation(neighbor, indNeighbor);
                         }
                     }
                     transferredToNeighbor++;
                 }
-                else {
-                    //both points associated => fuse map points: keep point with more observations and transfer observations to other
-                    //std::cout << "Distance: " << (frameMP->getPosition() - neighborMP->getPosition()).norm() << endl;
-                    //TODO: Before fuse check descriptor distance, viewing direction compatible and spatial distance and fuse based on results
-                    if (frameMP->getNumObserved() > neighborMP->getNumObserved()) {
-                        if (neighborMP->fuse(frameMP)) {
+                else
+                {
+                    // both points associated => fuse map points: keep point with more observations and transfer observations to other
+                    // std::cout << "Distance: " << (frameMP->getPosition() - neighborMP->getPosition()).norm() << endl;
+                    // TODO: Before fuse check descriptor distance, viewing direction compatible and spatial distance and fuse based on results
+                    if (frameMP->getNumObserved() > neighborMP->getNumObserved())
+                    {
+                        if (neighborMP->fuse(frameMP))
+                        {
                             map->eraseMapPoint(neighborMP);
                         }
                     }
-                    else {                      
-                        if (frameMP->fuse(neighborMP)) {
+                    else
+                    {
+                        if (frameMP->fuse(neighborMP))
+                        {
                             map->eraseMapPoint(frameMP);
                         }
                     }
@@ -340,14 +376,13 @@ void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* 
                 }
             }
         }
-
     }
 
     cout << "#Triangulated: " << triaCount << endl;
     cout << "#Fused: " << fusedCount << endl;
     cout << "#Transferred to frame: " << transferredToFrame << endl;
     cout << "#Transferred to neighbor: " << transferredToNeighbor << endl;
-    //shouldn't be necessary
+    // shouldn't be necessary
     /*
     //for all mappoints of frame: update normals and descriptors
     std::vector<MapPoint*> mapPoints = frame->getMapPoints();
@@ -363,10 +398,10 @@ void SfMHelper::searchInNeighbors(Frame* frame, FeatureProcessor* fp, SceneMap* 
     frame->updateCovisibilityGraph();
 }
 
+bool SfMHelper::recoverPose(Frame *frame1, Frame *frame2, std::vector<DMatch> *matches, Matrix4f &pose)
+{
 
-bool SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches, Matrix4f& pose) {
-
-    //init values for scoring (similar to the way orb slam does it)
+    // init values for scoring
     double sigma = 1.0;
     const double th = 3.841;
     const double thScore = 5.991;
@@ -378,8 +413,9 @@ bool SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *m
 
     // Convert keypoints to Point2f
     std::vector<Point2f> points1, points2;
-    
-    for (int i = 0; i < matches->size(); i++) {
+
+    for (int i = 0; i < matches->size(); i++)
+    {
         DMatch match = (*matches)[i];
         points1.push_back(keypoints1[match.queryIdx].pt);
         points2.push_back(keypoints2[match.trainIdx].pt);
@@ -389,18 +425,14 @@ bool SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *m
     cv::eigen2cv(frame1->getIntrinsics(), intrinsicMatrix);
     intrinsicMatrix.convertTo(intrinsicMatrix, CV_64FC1);
 
-    //std::vector<cv::Point3f> p3d{ {0, 0, 10},{1, 0, 10},{2, 0, 10}, {100, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
-    //setUpDebugCam(p3d,points1, points2, intrinsicMatrix);
-
-    //compute fundamental mat
-    //mask indicates inliers/outliers for recovered pose
+    // compute fundamental mat
+    // mask indicates inliers/outliers for recovered pose
     cv::Mat maskH, maskE;
     // Calculate the Essential Matrix
-    cv::Mat essentialMat = cv::findEssentialMat(points1, points2, intrinsicMatrix, RANSAC, 0.999,1.0,maskE);
-    
-    //cv::Mat fundamentalMat = cv::findFundamentalMat(points2, points1, maskF, RANSAC,0.1,0.99);
-    //compute homography
-    cv::Mat homographyMat = cv::findHomography(points1, points2, RANSAC,1.0, maskH,2000,0.999);
+    cv::Mat essentialMat = cv::findEssentialMat(points1, points2, intrinsicMatrix, RANSAC, 0.999, 1.0, maskE);
+
+    // compute homography
+    cv::Mat homographyMat = cv::findHomography(points1, points2, RANSAC, 1.0, maskH, 2000, 0.999);
 
     // compute average reprojection error as heuristic
     std::vector<cv::Point2f> HReprojection12(points1.size());
@@ -411,53 +443,62 @@ bool SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *m
     double homographyScore = 0.;
 
     int HInl = 0;
-    for (size_t i = 0; i < points1.size(); i++) {
-        //only consider inliers
-        if (maskH.at<bool>(i, 0)) {
-            //squared distance
-            double sqrDst1 =  (points2[i] - HReprojection12[i]).ddot(points2[i] - HReprojection12[i]);
+    for (size_t i = 0; i < points1.size(); i++)
+    {
+        // only consider inliers
+        if (maskH.at<bool>(i, 0))
+        {
+            // squared distance
+            double sqrDst1 = (points2[i] - HReprojection12[i]).ddot(points2[i] - HReprojection12[i]);
             double sqrDst2 = (points1[i] - HReprojection21[i]).ddot((points1[i] - HReprojection21[i]));
 
             double chiSquare1 = sqrDst1 * invSigmaSquare;
             double chiSquare2 = sqrDst2 * invSigmaSquare;
 
-            if (chiSquare1 > thScore) {
-                //mark as additional outlier
+            if (chiSquare1 > thScore)
+            {
+                // mark as additional outlier
                 maskH.at<bool>(i, 0) = false;
             }
-            else {
+            else
+            {
                 homographyScore += thScore - chiSquare1;
             }
 
-            if (chiSquare2 > thScore) {
-                //mark as additional outlier
+            if (chiSquare2 > thScore)
+            {
+                // mark as additional outlier
                 maskH.at<bool>(i, 0) = false;
             }
-            else {
+            else
+            {
                 homographyScore += thScore - chiSquare2;
             }
 
-            //if still inlier count it
-            if (maskH.at<bool>(i, 0)) {
+            // if still inlier count it
+            if (maskH.at<bool>(i, 0))
+            {
                 HInl++;
             }
         }
     }
-    
+
     std::cout << "Homography Inlier: " << HInl << " Homography score: " << homographyScore << endl;
-    
+
     cv::Mat fundamentalMat = intrinsicMatrix.inv().t() * essentialMat * intrinsicMatrix.inv();
     std::vector<cv::Point3f> FEpiline12(points1.size());
-    cv::computeCorrespondEpilines(points1,1,fundamentalMat,FEpiline12);
+    cv::computeCorrespondEpilines(points1, 1, fundamentalMat, FEpiline12);
     std::vector<cv::Point3f> FEpiline21(points2.size());
-    cv::computeCorrespondEpilines(points2,2,fundamentalMat,FEpiline21);
+    cv::computeCorrespondEpilines(points2, 2, fundamentalMat, FEpiline21);
 
     double fundamentalScore = 0.;
     int FInl = 0;
-    for (size_t i = 0; i < points1.size(); i++) {
-        //only consider inliers
-        if (maskE.at<bool>(i, 0)) {
-            //point to line distance squared
+    for (size_t i = 0; i < points1.size(); i++)
+    {
+        // only consider inliers
+        if (maskE.at<bool>(i, 0))
+        {
+            // point to line distance squared
             double numerator12 = (points2[i].x * FEpiline12[i].x) + (points2[i].y * FEpiline12[i].y) + FEpiline12[i].z;
             double sqrDst1 = numerator12 * numerator12 / ((FEpiline12[i].x * FEpiline12[i].x) + (FEpiline12[i].y * FEpiline12[i].y));
             double numerator21 = (points1[i].x * FEpiline21[i].x) + (points1[i].y * FEpiline21[i].y) + FEpiline21[i].z;
@@ -466,58 +507,66 @@ bool SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *m
             double chiSquare1 = sqrDst1 * invSigmaSquare;
             double chiSquare2 = sqrDst2 * invSigmaSquare;
 
-            if (chiSquare1 > th) {
-                //mark as additional outlier
+            if (chiSquare1 > th)
+            {
+                // mark as additional outlier
                 maskE.at<bool>(i, 0) = false;
             }
-            else {
+            else
+            {
                 fundamentalScore += thScore - chiSquare1;
             }
 
-            if (chiSquare2 > th) {
-                //mark as additional outlier
+            if (chiSquare2 > th)
+            {
+                // mark as additional outlier
                 maskE.at<bool>(i, 0) = false;
             }
-            else {
+            else
+            {
                 fundamentalScore += thScore - chiSquare2;
             }
 
-            //if still inlier count it
-            if (maskE.at<bool>(i, 0)) {
+            // if still inlier count it
+            if (maskE.at<bool>(i, 0))
+            {
                 FInl++;
             }
         }
     }
 
     std::cout << "Fundamental Inlier: " << FInl << " Fundamental score: " << fundamentalScore << endl;
-    
 
-    //select best result based on heuristic
+    // select best result based on heuristic
     float ratio = homographyScore / (homographyScore + fundamentalScore);
     bool useH = ratio > 0.4;
 
     std::cout << "Ratio " << ratio << endl;
-    //decompose chosen to get rotation and translation
-    if (!useH) {
-        //Fundamental/Essential
+    // decompose chosen to get rotation and translation
+    if (!useH)
+    {
+        // Fundamental/Essential
         std::cout << "Using Essential Mat" << endl;
 
         cv::Mat R, t;
         int inliers = cv::recoverPose(essentialMat, points1, points2, intrinsicMatrix, R, t, maskE);
         std::cout << "#Inliers " << inliers << endl;
 
-        if (inliers <= 100) {
+        if (inliers <= 100)
+        {
             return false;
         }
 
         // Convert R, t to a 4x4 transformation matrix (Matrix4f)
         pose = convertToMatrix4f(R, t).inverse();
 
-        //mark outlier points
-        for (int i = 0; i < matches->size(); i++) {
+        // mark outlier points
+        for (int i = 0; i < matches->size(); i++)
+        {
             DMatch match = (*matches)[i];
             bool inlier = maskE.at<bool>(i, 0);
-            if (!inlier) {
+            if (!inlier)
+            {
                 frame1->setOutlier(match.queryIdx);
                 frame2->setOutlier(match.trainIdx);
             }
@@ -525,8 +574,9 @@ bool SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *m
 
         return true;
     }
-    else {
-        //Homography
+    else
+    {
+        // Homography
         std::cout << "Using Homography Mat" << endl;
 
         std::vector<cv::Mat> Rs, ts, ns;
@@ -539,16 +589,17 @@ bool SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *m
         }*/
 
         std::vector<int> res;
-        //rectify points
+        // rectify points
         std::vector<Point2f> recPoints1, recPoints2;
-        cv::undistortPoints(points1, recPoints1, intrinsicMatrix,cv::Mat());
+        cv::undistortPoints(points1, recPoints1, intrinsicMatrix, cv::Mat());
         cv::undistortPoints(points2, recPoints2, intrinsicMatrix, cv::Mat());
         filterHomographyDecompByVisibleRefpoints(Rs, ns, recPoints1, recPoints2, res, maskH);
-        
-        if(res.size()>1) {
-            //we have to find out best solution
 
-            //take solution with z value closest to 1 or -1, since our source plane is the projection plane of camera1 and the normal coordinate is given in camera1's local cordinates (OpenCV assumes positive z in front of camera in camera coords)
+        if (res.size() > 1)
+        {
+            // we have to find out best solution
+
+            // take solution with z value closest to 1 or -1, since our source plane is the projection plane of camera1 and the normal coordinate is given in camera1's local cordinates (OpenCV assumes positive z in front of camera in camera coords)
             double largestZ = fabs(ns[res[0]].at<double>(2, 0));
             int poseIndex = res[0];
             for (int i = 1; i < res.size(); i++)
@@ -556,7 +607,7 @@ bool SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *m
                 int ind = res[i];
 
                 double z = fabs(ns[ind].at<double>(2, 0));
-                
+
                 if (z > largestZ)
                 {
                     largestZ = z;
@@ -566,33 +617,37 @@ bool SfMHelper::recoverPose(Frame* frame1, Frame* frame2, std::vector<DMatch> *m
 
             pose = convertToMatrix4f(Rs[poseIndex], ts[poseIndex]).inverse();
         }
-        else if(res.size()==1){
+        else if (res.size() == 1)
+        {
             std::cout << "Unique result" << endl;
             // Convert R, t to a 4x4 transformation matrix (Matrix4f)
             pose = convertToMatrix4f(Rs[res[0]], ts[res[0]]).inverse();
         }
-        else {
+        else
+        {
             return false;
         }
 
-        //mark outlier points
-        for (int i = 0; i < matches->size(); i++) {
+        // mark outlier points
+        for (int i = 0; i < matches->size(); i++)
+        {
             DMatch match = (*matches)[i];
             bool inlier = maskH.at<bool>(i, 0);
-            if (!inlier) {
+            if (!inlier)
+            {
                 frame1->setOutlier(match.queryIdx);
                 frame2->setOutlier(match.trainIdx);
             }
         }
 
         return true;
-
     }
 
     return false;
 }
 
-Eigen::Matrix4f SfMHelper::convertToMatrix4f(cv::Mat R, cv::Mat t) {
+Eigen::Matrix4f SfMHelper::convertToMatrix4f(cv::Mat R, cv::Mat t)
+{
     // Create an identity matrix
     Eigen::Matrix4f combined = Eigen::Matrix4f::Identity();
 
@@ -606,7 +661,8 @@ Eigen::Matrix4f SfMHelper::convertToMatrix4f(cv::Mat R, cv::Mat t) {
     return combined;
 }
 
-std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2, std::vector<DMatch> *matches) {
+std::vector<Vector3f> SfMHelper::triangulatePoints(Frame *frame1, Frame *frame2, std::vector<DMatch> *matches)
+{
     std::vector<Vector3f> points3D;
 
     // Projection matrices for both frames
@@ -618,7 +674,8 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2,
 
     // Convert matched keypoints to homogeneous coordinates
     std::vector<Point2f> points1, points2;
-    for (int i = 0; i < matches->size(); i++) {
+    for (int i = 0; i < matches->size(); i++)
+    {
         DMatch match = (*matches)[i];
         points1.push_back(keypoints1[match.queryIdx].pt);
         points2.push_back(keypoints2[match.trainIdx].pt);
@@ -629,7 +686,8 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2,
     cv::triangulatePoints(projMatrix1, projMatrix2, points1, points2, points4D);
 
     // Convert 4D points to 3D
-    for (int i = 0; i < points4D.cols; ++i) {
+    for (int i = 0; i < points4D.cols; ++i)
+    {
         Point3f pt;
         pt.x = points4D.at<float>(0, i) / points4D.at<float>(3, i);
         pt.y = points4D.at<float>(1, i) / points4D.at<float>(3, i);
@@ -640,7 +698,8 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2,
     return points3D;
 }
 
-cv::Mat SfMHelper::getCVProjectionMatrix(Frame* frame){
+cv::Mat SfMHelper::getCVProjectionMatrix(Frame *frame)
+{
 
     // OpenCv projection matrix for point triangulation needs to be 3x4
     Eigen::Matrix4f extr = frame->getPose().inverse();
@@ -653,21 +712,24 @@ cv::Mat SfMHelper::getCVProjectionMatrix(Frame* frame){
     return res;
 }
 
-Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map){
+Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map)
+{
     // Get the key frames from the map
-    std::vector<Frame*> frames = map->getKeyFrames();
+    std::vector<Frame *> frames = map->getKeyFrames();
     int nbOfPoses = frames.size();
     int nbOfPosesToUse = 1;
 
     // Ensure there are enough frames to compute the differences
-    if (nbOfPoses < 2) {
+    if (nbOfPoses < 2)
+    {
         return Eigen::Matrix4f::Identity();
     }
 
     // Calculate differences between consecutive poses
     std::vector<Eigen::Vector3f> translations;
-    std::vector<Eigen::Quaternionf> rotations;  
-    for (int i = 0; i < nbOfPosesToUse; ++i) {
+    std::vector<Eigen::Quaternionf> rotations;
+    for (int i = 0; i < nbOfPosesToUse; ++i)
+    {
         Eigen::Matrix4f prevPose = frames[nbOfPoses - 1 - i - 1]->getPose();
         Eigen::Matrix4f currentPose = frames[nbOfPoses - 1 - i]->getPose();
 
@@ -684,7 +746,7 @@ Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map){
         // Compute the rotation difference
         Eigen::Matrix3f R_diff = R1.inverse() * R2;
         Eigen::Quaternionf diffQ(R_diff);
-        rotations.push_back(diffQ);   
+        rotations.push_back(diffQ);
     }
 
     // Initialize average difference in pose (translation + rotation)
@@ -692,7 +754,8 @@ Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map){
     Eigen::Quaternionf avgQuaternion(0, 0, 0, 0);
 
     // Add all rotations
-    for (const auto& q : rotations) {
+    for (const auto &q : rotations)
+    {
         // Convert rotation matrix to quaternion for better averaging of poses
         avgQuaternion.x() += q.x();
         avgQuaternion.y() += q.y();
@@ -701,7 +764,8 @@ Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map){
     }
 
     // Add all translations
-    for (const auto& t : translations) {
+    for (const auto &t : translations)
+    {
         avgTranslation += t;
     }
 
@@ -716,8 +780,8 @@ Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map){
 
     // Construct the average difference matrix
     Eigen::Matrix4f avgDiff = Eigen::Matrix4f::Identity();
-    avgDiff.block<3,3>(0, 0) = avgRotation;
-    avgDiff.block<3,1>(0, 3) = avgTranslation;
+    avgDiff.block<3, 3>(0, 0) = avgRotation;
+    avgDiff.block<3, 1>(0, 3) = avgTranslation;
 
     // Get last pose
     Eigen::Matrix4f lastPose = frames.back()->getPose();

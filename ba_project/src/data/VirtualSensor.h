@@ -7,74 +7,83 @@
 #include <sstream>
 #include <iomanip>
 
-#include "Eigen.h"
+#include "../utils/Eigen.h"
 #include "FreeImageHelper.h"
 
 typedef unsigned char BYTE;
 
-enum DatasetName { FreiburgXYZ, FreiburgTeddy, ReplicaRoom };
+enum DatasetName
+{
+	FreiburgXYZ,
+	FreiburgTeddy,
+	ReplicaRoom
+};
 
-// reads sensor files according to https://vision.in.tum.de/data/datasets/rgbd-dataset/file_formats
-class VirtualSensor {
+// reads sensor files
+class VirtualSensor
+{
 public:
+	VirtualSensor() : m_currentIdx(-1), m_increment(1) {}
 
-	VirtualSensor() : m_currentIdx(-1), m_increment(1) { }
-
-	~VirtualSensor() {
+	~VirtualSensor()
+	{
 		SAFE_DELETE_ARRAY(m_depthFrame);
 		SAFE_DELETE_ARRAY(m_colorFrame);
 	}
 
-	bool init(const std::string& datasetDir, const DatasetName datasetname) {
+	bool init(const std::string &datasetDir, const DatasetName datasetname)
+	{
 		m_baseDir = datasetDir;
 
-		if (datasetname == DatasetName::FreiburgXYZ || datasetname == DatasetName::FreiburgTeddy) {
+		if (datasetname == DatasetName::FreiburgXYZ || datasetname == DatasetName::FreiburgTeddy)
+		{
 			return loadFreiburg(datasetname);
 		}
-		else if (datasetname == DatasetName::ReplicaRoom) {
+		else if (datasetname == DatasetName::ReplicaRoom)
+		{
 			return loadReplica();
 		}
 
 		return true;
 	}
-	bool loadReplica() {
+	bool loadReplica()
+	{
 		// fill vectors with filenames
 		m_filenameDepthImages.clear();
 		m_filenameColorImages.clear();
-		for (int i = 0; i < 2000; i++) {
+		for (int i = 0; i < 2000; i++)
+		{
 			std::stringstream ss;
 			ss << std::setw(6) << std::setfill('0') << i;
 			std::string fnameDepth = std::string("results/") + "depth" + ss.str() + ".png";
 			m_filenameDepthImages.push_back(fnameDepth);
-			//std::cout << fnameDepth;
+			// std::cout << fnameDepth;
 
 			std::stringstream ssRGB;
 			ssRGB << std::setw(6) << std::setfill('0') << i;
 			std::string fnameRGB = std::string("results/") + "frame" + ssRGB.str() + ".jpg";
 			m_filenameColorImages.push_back(fnameRGB);
-			//std::cout << fnameRGB;
+			// std::cout << fnameRGB;
 
-			//set increasing timestamps
+			// set increasing timestamps
 			m_depthImagesTimeStamps.push_back(i + 1);
 			m_colorImagesTimeStamps.push_back(i + 1);
 			m_trajectoryTimeStamps.push_back(i + 1);
-
 		}
 
 		// Read tracking poses from traj.txt
 		m_trajectory.clear();
 		std::ifstream file(m_baseDir + "traj.txt", std::ios::in);
-		if (!file.is_open()) return false;
+		if (!file.is_open())
+			return false;
 
-		while (file.good()) {
+		while (file.good())
+		{
 			Eigen::Matrix4f traj;
 			traj.setIdentity();
-			file >> traj(0) >> traj(1) >> traj(2) >> traj(3)
-				>> traj(4) >> traj(5) >> traj(6) >> traj(7)
-				>> traj(8) >> traj(9) >> traj(10) >> traj(11)
-				>> traj(12) >> traj(13) >> traj(14) >> traj(15);
+			file >> traj(0) >> traj(1) >> traj(2) >> traj(3) >> traj(4) >> traj(5) >> traj(6) >> traj(7) >> traj(8) >> traj(9) >> traj(10) >> traj(11) >> traj(12) >> traj(13) >> traj(14) >> traj(15);
 
-			//transf = transf.inverse().eval();
+			// transf = transf.inverse().eval();
 			m_trajectory.push_back(traj);
 
 			// increasing timestamps are set with the depth/frame images (should be same dimension anyways)
@@ -82,7 +91,8 @@ public:
 		m_trajectory.pop_back(); // because of the last empty line of the traj.txt file
 		file.close();
 
-		if (m_filenameDepthImages.size() != m_filenameColorImages.size()) return false;
+		if (m_filenameDepthImages.size() != m_filenameColorImages.size())
+			return false;
 
 		// Image resolutions from cam_params.json
 		m_colorImageWidth = 1200;
@@ -107,29 +117,36 @@ public:
 		m_depthExtrinsics.setIdentity();
 
 		m_depthFrame = new float[m_depthImageWidth * m_depthImageHeight];
-		for (unsigned int i = 0; i < m_depthImageWidth * m_depthImageHeight; ++i) m_depthFrame[i] = 0.5f;
+		for (unsigned int i = 0; i < m_depthImageWidth * m_depthImageHeight; ++i)
+			m_depthFrame[i] = 0.5f;
 
 		m_colorFrame = new BYTE[4 * m_colorImageWidth * m_colorImageHeight];
-		for (unsigned int i = 0; i < 4 * m_colorImageWidth * m_colorImageHeight; ++i) m_colorFrame[i] = 255;
-
+		for (unsigned int i = 0; i < 4 * m_colorImageWidth * m_colorImageHeight; ++i)
+			m_colorFrame[i] = 255;
 
 		m_currentIdx = -1;
 		return true;
 	}
 
-	bool loadFreiburg(const DatasetName datasetname) {
+	bool loadFreiburg(const DatasetName datasetname)
+	{
 
 		// Read filename lists
-		if (!readFileList(m_baseDir + "depth.txt", m_filenameDepthImages, m_depthImagesTimeStamps)) return false;
-		if (!readFileList(m_baseDir + "rgb.txt", m_filenameColorImages, m_colorImagesTimeStamps)) return false;
+		if (!readFileList(m_baseDir + "depth.txt", m_filenameDepthImages, m_depthImagesTimeStamps))
+			return false;
+		if (!readFileList(m_baseDir + "rgb.txt", m_filenameColorImages, m_colorImagesTimeStamps))
+			return false;
 
 		// Read tracking
-		if (!readTrajectoryFile(m_baseDir + "groundtruth.txt", m_trajectory, m_trajectoryTimeStamps)) return false;
+		if (!readTrajectoryFile(m_baseDir + "groundtruth.txt", m_trajectory, m_trajectoryTimeStamps))
+			return false;
 
-		if (datasetname == DatasetName::FreiburgTeddy) {
+		if (datasetname == DatasetName::FreiburgTeddy)
+		{
 			m_filenameColorImages.pop_back(); // because there is one entry too much in the rgb.txt file
 		}
-			if (m_filenameDepthImages.size() != m_filenameColorImages.size()) return false;
+		if (m_filenameDepthImages.size() != m_filenameColorImages.size())
+			return false;
 
 		// Image resolutions
 		m_colorImageWidth = 640;
@@ -144,29 +161,33 @@ public:
 		// depth images are scaled by 5000 (see https://vision.in.tum.de/data/datasets/rgbd-dataset/file_formats)
 		m_depthImageScale = 5000.0f;
 
-
 		m_depthIntrinsics = m_colorIntrinsics;
 
 		m_colorExtrinsics.setIdentity();
 		m_depthExtrinsics.setIdentity();
 
 		m_depthFrame = new float[m_depthImageWidth * m_depthImageHeight];
-		for (unsigned int i = 0; i < m_depthImageWidth * m_depthImageHeight; ++i) m_depthFrame[i] = 0.5f;
+		for (unsigned int i = 0; i < m_depthImageWidth * m_depthImageHeight; ++i)
+			m_depthFrame[i] = 0.5f;
 
 		m_colorFrame = new BYTE[4 * m_colorImageWidth * m_colorImageHeight];
-		for (unsigned int i = 0; i < 4 * m_colorImageWidth * m_colorImageHeight; ++i) m_colorFrame[i] = 255;
-
+		for (unsigned int i = 0; i < 4 * m_colorImageWidth * m_colorImageHeight; ++i)
+			m_colorFrame[i] = 255;
 
 		m_currentIdx = -1;
 
 		return true;
 	}
 
-	bool processNextFrame() {
-		if (m_currentIdx == -1) m_currentIdx = 0;
-		else m_currentIdx += m_increment;
+	bool processNextFrame()
+	{
+		if (m_currentIdx == -1)
+			m_currentIdx = 0;
+		else
+			m_currentIdx += m_increment;
 
-		if ((unsigned int)m_currentIdx >= (unsigned int)m_filenameColorImages.size()) return false;
+		if ((unsigned int)m_currentIdx >= (unsigned int)m_filenameColorImages.size())
+			return false;
 
 		std::cout << "ProcessNextFrame [" << m_currentIdx << " | " << m_filenameColorImages.size() << "]" << std::endl;
 
@@ -178,7 +199,8 @@ public:
 		FreeImageU16F dImage;
 		dImage.LoadImageFromFile(m_baseDir + m_filenameDepthImages[m_currentIdx]);
 
-		for (unsigned int i = 0; i < m_depthImageWidth * m_depthImageHeight; ++i) {
+		for (unsigned int i = 0; i < m_depthImageWidth * m_depthImageHeight; ++i)
+		{
 			if (dImage.data[i] == 0)
 				m_depthFrame[i] = MINF;
 			else
@@ -189,9 +211,11 @@ public:
 		double timestamp = m_depthImagesTimeStamps[m_currentIdx];
 		double min = std::numeric_limits<double>::max();
 		int idx = 0;
-		for (unsigned int i = 0; i < m_trajectory.size(); ++i) {
+		for (unsigned int i = 0; i < m_trajectory.size(); ++i)
+		{
 			double d = abs(m_trajectoryTimeStamps[i] - timestamp);
-			if (min > d) {
+			if (min > d)
+			{
 				min = d;
 				idx = i;
 			}
@@ -201,75 +225,91 @@ public:
 		return true;
 	}
 
-	unsigned int getCurrentFrameCnt() {
+	unsigned int getCurrentFrameCnt()
+	{
 		return (unsigned int)m_currentIdx;
 	}
 
 	// get current color data
-	BYTE* getColorRGBX() {
+	BYTE *getColorRGBX()
+	{
 		return m_colorFrame;
 	}
 
 	// get current depth data
-	float* getDepth() {
+	float *getDepth()
+	{
 		return m_depthFrame;
 	}
 
 	// color camera info
-	Eigen::Matrix3f getColorIntrinsics() {
+	Eigen::Matrix3f getColorIntrinsics()
+	{
 		return m_colorIntrinsics;
 	}
 
-	Eigen::Matrix4f getColorExtrinsics() {
+	Eigen::Matrix4f getColorExtrinsics()
+	{
 		return m_colorExtrinsics;
 	}
 
-	unsigned int getColorImageWidth() {
+	unsigned int getColorImageWidth()
+	{
 		return m_colorImageWidth;
 	}
 
-	unsigned int getColorImageHeight() {
+	unsigned int getColorImageHeight()
+	{
 		return m_colorImageHeight;
 	}
 
 	// depth (ir) camera info
-	Eigen::Matrix3f getDepthIntrinsics() {
+	Eigen::Matrix3f getDepthIntrinsics()
+	{
 		return m_depthIntrinsics;
 	}
 
-	Eigen::Matrix4f getDepthExtrinsics() {
+	Eigen::Matrix4f getDepthExtrinsics()
+	{
 		return m_depthExtrinsics;
 	}
 
-	unsigned int getDepthImageWidth() {
+	unsigned int getDepthImageWidth()
+	{
 		return m_depthImageWidth;
 	}
 
-	unsigned int getDepthImageHeight() {
+	unsigned int getDepthImageHeight()
+	{
 		return m_depthImageHeight;
 	}
 
 	// get current trajectory transformation
-	Eigen::Matrix4f getTrajectory() {
+	Eigen::Matrix4f getTrajectory()
+	{
 		return m_currentTrajectory;
 	}
 
 private:
-	bool readFileList(const std::string& filename, std::vector<std::string>& result, std::vector<double>& timestamps) {
+	bool readFileList(const std::string &filename, std::vector<std::string> &result, std::vector<double> &timestamps)
+	{
 		std::ifstream fileDepthList(filename, std::ios::in);
-		if (!fileDepthList.is_open()) return false;
+		if (!fileDepthList.is_open())
+			return false;
 		result.clear();
 		timestamps.clear();
 		std::string dump;
 		std::getline(fileDepthList, dump);
 		std::getline(fileDepthList, dump);
 		std::getline(fileDepthList, dump);
-		while (fileDepthList.good()) {
+		while (fileDepthList.good())
+		{
 			double timestamp;
 			fileDepthList >> timestamp;
 			std::string filename;
 			fileDepthList >> filename;
-			if (filename == "") break;
+			if (filename == "")
+				break;
 			timestamps.push_back(timestamp);
 			result.push_back(filename);
 		}
@@ -277,17 +317,20 @@ private:
 		return true;
 	}
 
-	bool readTrajectoryFile(const std::string& filename, std::vector<Eigen::Matrix4f>& result,
-	                        std::vector<double>& timestamps) {
+	bool readTrajectoryFile(const std::string &filename, std::vector<Eigen::Matrix4f> &result,
+							std::vector<double> &timestamps)
+	{
 		std::ifstream file(filename, std::ios::in);
-		if (!file.is_open()) return false;
+		if (!file.is_open())
+			return false;
 		result.clear();
 		std::string dump;
 		std::getline(file, dump);
 		std::getline(file, dump);
 		std::getline(file, dump);
 
-		while (file.good()) {
+		while (file.good())
+		{
 			double timestamp;
 			file >> timestamp;
 			Eigen::Vector3f translation;
@@ -300,7 +343,8 @@ private:
 			transf.block<3, 3>(0, 0) = rot.toRotationMatrix();
 			transf.block<3, 1>(0, 3) = translation;
 
-			if (rot.norm() == 0) break;
+			if (rot.norm() == 0)
+				break;
 
 			transf = transf.inverse().eval();
 
@@ -319,8 +363,8 @@ private:
 	int m_increment;
 
 	// frame data
-	float* m_depthFrame;
-	BYTE* m_colorFrame;
+	float *m_depthFrame;
+	BYTE *m_colorFrame;
 	Eigen::Matrix4f m_currentTrajectory;
 
 	// color camera info

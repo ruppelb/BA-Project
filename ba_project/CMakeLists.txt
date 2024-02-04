@@ -4,7 +4,6 @@ set(CMAKE_CONFIGURATION_TYPES Debug Release CACHE TYPE INTERNAL FORCE)
 
 project(ba_project)
 
-# Options
 set(LIBRARY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../Libs CACHE PATH "Path to lib folder")
 set(Eigen3_DIR ${LIBRARY_DIR}/Eigen/share/eigen3/cmake CACHE PATH "Path to installed Eigen")
 set(glog_DIR ${LIBRARY_DIR}/glog/lib/cmake/glog CACHE PATH "Path to installed glog")
@@ -42,30 +41,36 @@ find_package(PCL 1.12 REQUIRED)
 add_definitions("-D_DISABLE_EXTENDED_ALIGNED_STORAGE")
 
 set(HEADER_FILES 
-    src/Eigen.h 
-    src/SimpleMesh.h 
-    src/PointCloud.h 
-    src/VirtualSensor.h 
-    src/FreeImageHelper.h
-    src/FeatureProcessor.h
-    src/Frame.h
-    src/MapPoint.h
-    src/SceneMap.h
-    src/Optimizer.h
-    src/Initializer.h
-    src/SfMHelper.h
+    src/utils/Eigen.h 
+    src/visualization/SimpleMesh.h 
+    src/model/PointCloud.h 
+    src/data/VirtualSensor.h 
+    src/data/FreeImageHelper.h
+    src/ba/FeatureProcessor.h
+    src/model/Frame.h
+    src/model/MapPoint.h
+    src/model/SceneMap.h
+    src/ba/Optimizer.h
+    src/ba/Initializer.h
+    src/ba/SfMHelper.h
+    src/metrics/ReconstructionError.h
+    src/ba/BundleAdjustment.h
 )
 
 set(SOURCE_FILES 
-    src/FreeImageHelper.cpp
-    src/FeatureProcessor.cpp
-    src/Frame.cpp
-    src/MapPoint.cpp
-    src/SceneMap.cpp
-    src/Initializer.cpp
-    src/SfMHelper.cpp
-    src/Optimizer.cpp
+    src/data/FreeImageHelper.cpp
+    src/ba/FeatureProcessor.cpp
+    src/model/Frame.cpp
+    src/model/MapPoint.cpp
+    src/model/SceneMap.cpp
+    src/ba/Initializer.cpp
+    src/ba/SfMHelper.cpp
+    src/ba/Optimizer.cpp
+    src/metrics/ReconstructionError.cpp
+    src/visualization/SimpleMesh.cpp 
+    src/ba/BundleAdjustment.cpp
 )
+
 link_directories(${PCL_LIBRARY_DIR} ${FreeImage_LIBRARY_DIR})
 add_executable(ba_project src/main.cpp ${HEADER_FILES} ${SOURCE_FILES})
 target_link_libraries(ba_project ceres ${PCL_LIBRARIES} freeimage Eigen3::Eigen ${OpenCV_LIBS})
@@ -109,5 +114,5 @@ if(WIN32)
 	)
 endif(WIN32)
 
-# list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
-# include(googletest)
+list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
+include(googletest)

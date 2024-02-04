@@ -29,21 +29,20 @@ file(GLOB_RECURSE TEST_SRC
 )
 
 set(TEST_SOURCE_FILES 
-    src/FeatureProcessor.cpp
-    src/Frame.cpp
-    src/MapPoint.cpp
-    src/SceneMap.cpp
-    src/Initializer.cpp
-    src/SfMHelper.cpp
-    src/Optimizer.cpp 
-    src/Optimizer.h
-    src/SimpleMesh.h
-    src/VirtualSensor.h
-    src/FreeImageHelper.h
-    src/FreeImageHelper.cpp
-    src/ReconstructionError.cpp
-    src/ReconstructionError.h
-    # Add other source files that define the functions/classes used in tests
+    src/ba/FeatureProcessor.cpp
+    src/model/Frame.cpp
+    src/model/MapPoint.cpp
+    src/model/SceneMap.cpp
+    src/ba/Initializer.cpp
+    src/ba/SfMHelper.cpp
+    src/ba/Optimizer.cpp 
+    src/ba/Optimizer.h
+    src/visualization/SimpleMesh.h
+    src/data/VirtualSensor.h
+    src/data/FreeImageHelper.h
+    src/data/FreeImageHelper.cpp
+    src/metrics/ReconstructionError.cpp
+    src/metrics/ReconstructionError.h
 )
 
 add_executable(

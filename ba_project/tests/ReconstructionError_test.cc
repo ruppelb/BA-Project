@@ -1,12 +1,12 @@
 #include "gtest/gtest.h"
-#include "../src/SfMHelper.h"
-#include "../src/Frame.h"
-#include "../src/SceneMap.h"
-#include "Eigen.h"
-#include "FeatureProcessor.h"
+#include "../src/ba/SfMHelper.h"
+#include "../src/model/Frame.h"
+#include "../src/model/SceneMap.h"
+#include "../src/utils/Eigen.h"
+#include "../src/ba/FeatureProcessor.h"
 #include "opencv2/core.hpp"
 #include <opencv2/core/eigen.hpp>
-#include "../src/ReconstructionError.h"
+#include "../src/metrics/ReconstructionError.h"
 
 class ReconstructionErrorTest : public ::testing::Test
 {

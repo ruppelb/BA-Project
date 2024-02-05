@@ -20,7 +20,7 @@
 #define DISPLAY_DEPTH 0
 #define DISPLAY_MATCHES 0
 #define DEBUG_TOGGLE 0
-#define PROCESSED_FRAMES 100
+#define PROCESSED_FRAMES 800
 #define DISPLAY_POINTCLOUD 1
 #define TRAJECTORY_TOGGLE 1 
 
@@ -65,7 +65,7 @@ int main() {
 	Visualizer* visualizer;
 
 	if (DISPLAY_POINTCLOUD) {
-		visualizer = new Visualizer(map);
+		visualizer = new Visualizer(map,false,true);
 	}
 
 	int frameCounter = -1;
@@ -207,6 +207,11 @@ int main() {
 			//Search points in neighbor keyframes
 			sfMHelper->searchInNeighbors(currentFrame, &featureProcessor, map);
 
+			GlobalBAOptimizerAngles optimizer = GlobalBAOptimizerAngles();
+			optimizer.setNbOfIterations(1);
+			optimizer.setNbOfMaxItPerBA(10);
+			optimizer.optimizeCamerasAndMapPoints(map,true);
+
 			lastLastPose = lastFrame->getPose();
 			lastFrame = currentFrame;
 		}
@@ -263,7 +268,7 @@ int main() {
 	//after processing each frame call the GlobalBAOptimizer
 	//GlobalBAOptimizer optimizer = GlobalBAOptimizer();
 	GlobalBAOptimizerAngles optimizer = GlobalBAOptimizerAngles();
-	optimizer.optimizeCamerasAndMapPoints(map);
+	optimizer.optimizeCamerasAndMapPoints(map, true);
 
 	//cout << "PoseFrame0 \n" << map->getKeyFrames()[0]->getPose() << endl;
 	//cout << "PoseFrame1 \n" << map->getKeyFrames()[1]->getPose() << endl;

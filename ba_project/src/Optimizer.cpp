@@ -3,7 +3,7 @@
 using namespace cv;
 
 //the same functions for all Opimizers
-void BAOptimizer::removeOutlier(Frame* frame, bool considerOutlier) {
+void BAOptimizer::pruneCorrespondences(Frame* frame, bool considerOutlier) {
 
     int keypointCount = frame->getKeypointCount();
     Matrix4f extr = frame->getPose().inverse();
@@ -29,27 +29,38 @@ void BAOptimizer::removeOutlier(Frame* frame, bool considerOutlier) {
                 Vector3f camspacePos = (extr * (mapPoint->getPosition().homogeneous())).hnormalized();
 
                 //check if point is in front of camera
-                if (camspacePos.z() > 0) {
-                    Vector2f projPos = (intr * camspacePos).hnormalized();
-
-                    float squaredDist = (projPos - keyPointPos).norm();
-                    float chiSquare = squaredDist * invSigmaP;
-
-                    if (chiSquare > chiThresh) {
-                        //mark keypoint as outlier for now and therefore exclude it from further optimizations
-                        frame->setOutlier(i);
-                        numOutlier++;
-                    }
-                    else {
-                        //mark keypoint as inlier and therefore include it in further optimizations
-                        frame->setInlier(i);
-                        numInlier++;
-                    }
-                }
-                else {
+                if (camspacePos.z() <= 0) {
                     frame->setOutlier(i);
                     numOutlier++;
+                    continue;
                 }
+
+
+                //check if depth bounds mappoint is inside the scale pyramid of the points reference frame
+                float worldDist = (mapPoint->getPosition() - frame->getWorldPos()).norm();
+                float minDist = mapPoint->getMinDistance();
+                float maxDist = mapPoint->getMaxDistance();
+                if (worldDist > maxDist || worldDist < minDist) {
+                    frame->setOutlier(i);
+                    numOutlier++;
+                    continue;
+                }
+
+                Vector2f projPos = (intr * camspacePos).hnormalized();
+
+                float squaredDist = (projPos - keyPointPos).norm();
+                float chiSquare = squaredDist * invSigmaP;
+
+                if (chiSquare > chiThresh) {
+                    //mark keypoint as outlier for now and therefore exclude it from further optimizations
+                    frame->setOutlier(i);
+                    numOutlier++;
+                    continue;
+                }
+                
+                //mark keypoint as inlier and therefore include it in further optimizations
+                frame->setInlier(i);
+                numInlier++;
             }
         }
         else {
@@ -57,7 +68,7 @@ void BAOptimizer::removeOutlier(Frame* frame, bool considerOutlier) {
         }
     }
 
-    cout << "Set " << numOutlier << " outliers and " << numInlier << " inliers after Optimization" << endl;
+    //cout << "Set " << numOutlier << " outliers and " << numInlier << " inliers after Optimization" << endl;
 }
 void BAOptimizer::configureSolver(ceres::Solver::Options& options) {
     // Ceres options.
@@ -65,22 +76,19 @@ void BAOptimizer::configureSolver(ceres::Solver::Options& options) {
     options.use_nonmonotonic_steps = false;
     options.linear_solver_type = ceres::DENSE_SCHUR; //DENSE_SCHUR advised; Ceres tutorial says that it is "well large for DENSE_QR anyways"
     options.minimizer_progress_to_stdout = 1;
-    options.max_num_iterations = 100;
+    options.max_num_iterations = m_nMaxItPerBA;
     options.num_threads = 4;
     options.logging_type = ceres::SILENT;
 }
 
 // GlobalBAOptimizer with optimizing <3, 4> matrizes for camera poses
-void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap* optimizedMap) {
+void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap* optimizedMap, bool eraseOutliers) {
     // We optimize on all Cameras { Matrix3f<3, 4> } and all MapPoints { Vector3f }
     auto frames = optimizedMap->getKeyFrames();
     auto points = optimizedMap->getMapPoints();
 
     std::vector<Matrix<double, 3, 4>> optimizedExtr = std::vector<Matrix<double, 3, 4>>(frames.size());
     std::map<MapPoint*, Vector3d> optimizedPoints;
-
-    // TODO optional filtering of correspondences (possibly partly done in the FeatureProcessor?)
-    // pruneCorrespondences(matches);
 
     // Prepare BA constraints.
     ceres::Problem problem;
@@ -100,10 +108,6 @@ void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap* optimizedMap) {
         ceres::Solve(options, &problem, &summary);
         std::cout << summary.BriefReport() << std::endl;
         //std::cout << summary.FullReport() << std::endl;
-
-        // Update the current/optimizedSceneMap with all cameras and MapPoints from the incrementMap
-        // in GlobalBA this is done after the loop
-            
 
         clock_t end = clock();
         double elapsedSecs = double(end - begin) / CLOCKS_PER_SEC;
@@ -130,9 +134,37 @@ void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap* optimizedMap) {
         newExtr.block(0, 0, 3, 3) = rotNormal;
         newExtr.block(0, 3, 3, 1) = optimizedExtr[i].block(0, 3, 3, 1).cast<float>();
         frames.at(i)->setPose(newExtr.inverse());
+
+        //remove outlier from all frames
+        pruneCorrespondences(frames.at(i), false);
     }
 
+    if (eraseOutliers) {
+        // Remove cross-reference for outliers
+        for (int i = 0; i < frames.size(); i++) {
+            int keypoints = frames[i]->getKeypointCount();
+            for (int j = 0; j < keypoints; j++) {
+                if (frames[i]->isOutlier(j)) {
+
+                    MapPoint* point = frames[i]->getMapPoint(j);
+                    if (point) {
+                        frames[i]->eraseAssociatedMapPoint(j);
+                        point->removeObservation(frames[i]);
+                    }
+                }
+            }
+        }
+
+        //remove mappoints with less than three observations
+        for (int i = 0; i < points.size(); i++) {
+            if (points[i]->getNumObserved() <= 2) {
+                points[i]->erase();
+                optimizedMap->eraseMapPoint(points[i]);
+            }
+        }
+    }
 }
+
 void GlobalBAOptimizer::prepareConstraints(const std::vector<Frame*> &frames, const std::vector<MapPoint*> &points, ceres::Problem& problem, std::vector<Matrix<double, 3, 4>>& optimizedExtr, std::map<MapPoint*, Vector3d>& optimizedPoints) const {
 
     for (int i = 0; i < points.size(); ++i) {
@@ -161,7 +193,7 @@ void GlobalBAOptimizer::prepareConstraints(const std::vector<Frame*> &frames, co
                     ReprojectionError::Create(keypointPos, frame->getIntrinsics());
 
                 // loss function (soft selection)
-                auto loss_function = new ceres::HuberLoss(1.0);
+                auto loss_function = new ceres::HuberLoss(sqrt(5.991));
                 //expects double*; TODO investigate if it could improve performance by adding parameter blocks???
                 problem.AddResidualBlock(cost_function,
                     loss_function,
@@ -173,7 +205,7 @@ void GlobalBAOptimizer::prepareConstraints(const std::vector<Frame*> &frames, co
 }
 
 // GlobalBAOptimizerAngles with optimizing angles for the frame/camera-pose - using Ceres for optimization.
-void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap) {
+void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap, bool eraseOutliers) {
     // We optimize on all Cameras {rotation[3], translation[3]} and MapPoints {Vector3f}
     auto frames = optimizedMap->getKeyFrames();
     auto points = optimizedMap->getMapPoints();
@@ -182,9 +214,6 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap
 
         std::vector<Matrix<double, 6, 1>> optimizedExtr = std::vector<Matrix<double, 6, 1>>(frames.size());
         std::map<MapPoint*, Vector3d> optimizedPoints;
-
-        // TODO optional filtering of correspondences (possibly partly done in the FeatureProcessor?)
-        // pruneCorrespondences(matches);
 
         // Prepare BA constraints.
         ceres::Problem problem;
@@ -203,10 +232,6 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap
         ceres::Solve(options, &problem, &summary);
         std::cout << summary.BriefReport() << std::endl;
         //std::cout << summary.FullReport() << std::endl;
-
-        // Update the current/optimizedSceneMap with all cameras and MapPoints from the incrementMap
-        // in GlobalBA this is done after the loop
-
 
         clock_t end = clock();
         double elapsedSecs = double(end - begin) / CLOCKS_PER_SEC;
@@ -230,28 +255,32 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap
             frames.at(i)->setPose(newExtr.inverse());
 
             //remove outlier from all frames
-            removeOutlier(frames.at(i),false);
+            pruneCorrespondences(frames.at(i),false);
         }
 
     }
 
-    // Remove cross-reference for outliers
-    for (int i = 0; i < frames.size(); i++) {
-        int keypoints = frames[i]->getKeypointCount();
-        for (int j = 0; j < keypoints; j++) {
-            if (frames[i]->isOutlier(j)) {
-                
-                MapPoint* point = frames[i]->getMapPoint(j);
-                if(point){
-                    frames[i]->eraseAssociatedMapPoint(j);
-                    point->removeObservation(frames[i]);
+    if (eraseOutliers) {
+        // Remove cross-reference for outliers
+        for (int i = 0; i < frames.size(); i++) {
+            int keypoints = frames[i]->getKeypointCount();
+            for (int j = 0; j < keypoints; j++) {
+                if (frames[i]->isOutlier(j)) {
 
-                    //remove mappoints with less than three observations
-                    if (point->getNumObserved() <= 2) {
-                        point->erase();
-                        optimizedMap->eraseMapPoint(point);
+                    MapPoint* point = frames[i]->getMapPoint(j);
+                    if (point) {
+                        frames[i]->eraseAssociatedMapPoint(j);
+                        point->removeObservation(frames[i]);
                     }
                 }
+            }
+        }
+
+        //remove mappoints with less than three observations
+        for (int i = 0; i < points.size(); i++) {
+            if (points[i]->getNumObserved() <= 2) {
+                points[i]->erase();
+                optimizedMap->eraseMapPoint(points[i]);
             }
         }
     }
@@ -286,7 +315,7 @@ void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<Frame*>& fram
                 ceres::CostFunction* cost_function = 
                     AngleReprojectionError::Create(keypointPos, frame->getIntrinsics());
                 // loss function (soft selection)
-                auto loss_function = new ceres::HuberLoss(1.0);
+                auto loss_function = new ceres::HuberLoss(sqrt(5.991));
                 //expects double*; TODO investigate if it could improve performance by adding parameter blocks???
                 problem.AddResidualBlock(cost_function,
                     loss_function,
@@ -319,7 +348,7 @@ void MotionOnlyBAOptimizer::optimizeCameraPose(Frame* frame) {
 
         // Configure options for the solver.
         ceres::Solver::Options options;
-        configureSolverMO(options);
+        configureSolver(options);
 
         cout << "Motion only BA with " << problem.NumResidualBlocks() << " map points." << endl;
 
@@ -342,18 +371,10 @@ void MotionOnlyBAOptimizer::optimizeCameraPose(Frame* frame) {
         newPose.block(0, 3, 3, 1) = optimizedExtr.block(0, 3, 3, 1).cast<float>();
         frame->setPose(newPose.inverse());
 
-        removeOutlier(frame);
+        pruneCorrespondences(frame);
     }    
 }
-void MotionOnlyBAOptimizer::configureSolverMO(ceres::Solver::Options& options)
-{
-    options.use_nonmonotonic_steps = false;
-    options.linear_solver_type = ceres::DENSE_SCHUR; //DENSE_SCHUR advised; Ceres tutorial says that it is "well large for DENSE_QR anyways"
-    options.minimizer_progress_to_stdout = 1;
-    options.max_num_iterations = 20;
-    options.num_threads = 4;
-    options.logging_type = ceres::SILENT;
-}
+
 void MotionOnlyBAOptimizer::prepareConstraints(Frame* frame, const std::vector<MapPoint*>& points, bool useHuberLoss, ceres::Problem& problem, Matrix<double, 3, 4>& optimizedExtr, std::map<MapPoint*, Vector3d>& optimizedPoints) const {
 
     optimizedExtr = frame->getPose().inverse().cast<double>().block(0, 0, 3, 4);        
@@ -405,7 +426,7 @@ void MotionOnlyBAOptimizerAngles::optimizeCameraPose(Frame* frame) {
 
         // Configure options for the solver.
         ceres::Solver::Options options;
-        configureSolverMO(options);
+        configureSolver(options);
 
         cout << "Motion only BA with " << problem.NumResidualBlocks() << " map points." << endl;
 
@@ -424,20 +445,10 @@ void MotionOnlyBAOptimizerAngles::optimizeCameraPose(Frame* frame) {
         newExtr.block(0, 3, 3, 1) = optimizedExtr.block(3, 0, 3, 1).cast<float>();
         frame->setPose(newExtr.inverse());
 
-        removeOutlier(frame);
+        pruneCorrespondences(frame);
     }
 }
 
-void MotionOnlyBAOptimizerAngles::configureSolverMO(ceres::Solver::Options& options)
-{
-    options.use_nonmonotonic_steps = false;
-    options.linear_solver_type = ceres::DENSE_SCHUR; //DENSE_SCHUR advised; Ceres tutorial says that it is "well large for DENSE_QR anyways"
-    options.minimizer_progress_to_stdout = 1;
-    options.max_num_iterations = 20;
-    options.num_threads = 4;
-    options.logging_type = ceres::SILENT;
-
-}
 void MotionOnlyBAOptimizerAngles::prepareConstraints(Frame* frame, const std::vector<MapPoint*>& points, bool useHuberLoss, ceres::Problem& problem, Matrix<double, 6, 1>& optimizedExtr, std::map<MapPoint*, Vector3d>& optimizedPoints) const {
     
     Matrix4f pose = frame->getPose().inverse();

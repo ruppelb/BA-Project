@@ -85,6 +85,7 @@ void SfMHelper::estimatePoseUsingBA(Frame* frame)
     //optimize pose with motion only BA
     MotionOnlyBAOptimizerAngles optimizer = MotionOnlyBAOptimizerAngles();
     optimizer.setNbOfIterations(4);
+    optimizer.setNbOfMaxItPerBA(20);
     optimizer.optimizeCameraPose(frame);
 
     cout << "Optimized Pose \n" << frame->getPose() << endl;

@@ -6,6 +6,10 @@
 #include "Optimizer.h"
 #include "SfMHelper.h"
 #include "../visualization/SimpleMesh.h"
+#include <iostream>
+#include <fstream>
+#include <opencv2/opencv.hpp>
+#include <opencv2/calib3d.hpp>
 
 #define DISPLAY_COLOR 0
 #define DISPLAY_DEPTH 0
@@ -17,7 +21,7 @@ class BundleAdjustment
 private:
     InitType initType;
     Initializer *initializer;
-    FrameToFrameEstimationType estimation;
+    EstimationType estimation;
     SfMHelper *sfmHelper;
     FacesType facesType;
     SimpleMesh *mesh;
@@ -36,9 +40,10 @@ private:
     void runLocalBA();
 
 public:
-    BundleAdjustment(FeatureType featureType, InitType initType, FrameToFrameEstimationType estimation, FacesType facesType, std::string datasetPath, DatasetName datasetName, std::string outputPath, bool localBA, int processedFrames, bool trajectory, bool displayPointCloud) : featureType(featureType), initType(initType), estimation(estimation), facesType(facesType), datasetPath(datasetPath), datasetName(datasetName), outputPath(outputPath), localBA(localBA), processedFrames(processedFrames), trajectory(trajectory), displayPointCloud(displayPointCloud)
+    BundleAdjustment(FeatureType featureType, InitType initType, EstimationType estimation, FacesType facesType, std::string datasetPath, DatasetName datasetName, std::string outputPath, bool localBA, int processedFrames, bool trajectory, bool displayPointCloud) : featureType(featureType), initType(initType), estimation(estimation), facesType(facesType), datasetPath(datasetPath), datasetName(datasetName), outputPath(outputPath), localBA(localBA), processedFrames(processedFrames), trajectory(trajectory), displayPointCloud(displayPointCloud)
     {
         // create scene map
+        optimizer = new GlobalBAOptimizerAngles();
         map = new SceneMap();
         sfmHelper = new SfMHelper(estimation);
         initializer = new Initializer(nullptr, initType, map, sfmHelper);
@@ -58,6 +63,7 @@ public:
         delete sfmHelper;
         delete initializer;
         delete mesh;
+        delete optimizer; 
     };
 
     // Get the scene map

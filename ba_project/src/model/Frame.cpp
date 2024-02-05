@@ -184,12 +184,26 @@ int Frame::getID()
 
 Vector3f Frame::getWorldPos()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_pose.block(0, 3, 3, 1);
 }
 
 double Frame::getTimeStamp()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_timeStamp;
+}
+
+int Frame::getHeight()
+{
+	std::lock_guard<std::mutex> lock(m_frameMutex);
+	return m_color.rows;
+}
+
+int Frame::getWidth()
+{
+	std::lock_guard<std::mutex> lock(m_frameMutex);
+	return m_color.cols;
 }
 
 void Frame::addCovisibilityFrame(Frame *pKF, const int &weight)

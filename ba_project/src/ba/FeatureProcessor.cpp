@@ -104,13 +104,11 @@ void FeatureProcessor::detectFeatures(Frame *frame)
 	case FeatureType::SURF:
 		surf(frame);
 		break;
-	case FeatureType::ShiTomasi:
+	case ShiTomasi:
 		shiTomasi(frame);
 		break;
-	case FeatureType::HarrisCorner:
+	case HarrisCorner:
 		harrisCorner(frame);
-		break;
-	case None:
 		break;
 	default:
 		break;

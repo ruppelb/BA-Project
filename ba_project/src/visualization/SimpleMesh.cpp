@@ -391,7 +391,7 @@ void SimpleMesh::createMeshFromGreedyProjectionTriangulation()
 	tree2->setInputCloud(cloud_with_normals);
 
 	// Initialize objects
-	// pcl::GreedyProjectionTriangulation<pcl::PointNormal> gp3;
+	//pcl::GreedyProjectionTriangulation<pcl::PointNormal> gp3;
 	auto *gp3 = new pcl::GreedyProjectionTriangulation<pcl::PointNormal>;
 	pcl::PolygonMesh triangles;
 

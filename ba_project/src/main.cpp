@@ -19,8 +19,8 @@ using namespace cv;
 
 // Define default values for your options
 const std::map<std::string, InitType> initTypeMap = {{"standard", Standard}, {"gtdepth", GTDepth}};
-const std::map<std::string, FrameToFrameEstimationType> estimationTypeMap = {{"pnp", PNP}, {"ba", BA}};
-const std::map<std::string, FacesType> facesTypeMap = {{"poisson", Poisson}, {"greedy", GreedyProjectionTriangulation}};
+const std::map<std::string, EstimationType> estimationTypeMap = {{"pnp", PNP}, {"ba", BA}};
+const std::map<std::string, FacesType> facesTypeMap = {{"poisson", Poisson}, {"greedy", GreedyProjectionTriangulation}, {"none", None}};
 const std::map<std::string, std::pair<DatasetName, std::string>> datasetNameMap = {
 	{"FreiburgXYZ", {FreiburgXYZ, "../../data/rgbd_dataset_freiburg1_xyz/"}},
 	{"FreiburgTeddy", {FreiburgTeddy, "../../data/rgbd_dataset_freiburg1_teddy/"}},
@@ -37,23 +37,23 @@ void printHelp()
 	std::cout << "  --help ------------------------------------------------ Print this help message\n";
 	std::cout << "  --init-type [standard|gtdepth] ------------------------ Set the initialization type\n";
 	std::cout << "  --estimation [pnp|ba] --------------------------------- Set the frame to frame estimation type\n";
-	std::cout << "  --faces-type [poisson|greedy] ------------------------- Set the faces type\n";
+	std::cout << "  --faces-type [poisson|greedy|none] -------------------- Set the faces type\n";
 	std::cout << "  --dataset-path [path] --------------------------------- Set a custom dataset path (overrides standard path)\n";
 	std::cout << "  --dataset-name [FreiburgXYZ|FreiburgTeddy|ReplicaRoom]  Set the dataset name which selects the predefined path\n";
 	std::cout << "  --output-path [path] ---------------------------------- Set the output path\n";
-	std::cout << "  --local-ba -------------------------------------------- Set local bundle adjustment (1 for true, 0 for false)\n";
+	std::cout << "  --local-ba -------------------------------------------- Set local bundle adjustment\n";
 	std::cout << "  --frames [number] ------------------------------------- Set the number of frames to process\n";
-	std::cout << "  --reconstruction-error -------------------------------- Compute reconstruction error. Make sure, you have Replica at the correct file path.\n";
+	std::cout << "  --reconstruction-error -------------------------------- Compute reconstruction error. Make sure, you have Replica at the correct file path: ../../data/Replica/Replica/room0/.\n";
 	std::cout << "  --feature-type [harriscorner|shitomasi|surf] ---------- Set the feature detection type\n";
-	std::cout << "  --trajectory ------------------------------------------ Set if you want to print the trajectory\n";
-	std::cout << "  --display-pointclout ---------------------------------- Display the pointcloud\n";
+	std::cout << "  --trajectory ------------------------------------------ Set if you want to save the trajectory to a file\n";
+	std::cout << "  --display-pointcloud ---------------------------------- Display the pointcloud in real time\n";
 }
 
 int main(int argc, char *argv[])
 {
 	// Default values
 	InitType initType = Standard;
-	FrameToFrameEstimationType estimation = PNP;
+	EstimationType estimation = PNP;
 	FacesType facesType = GreedyProjectionTriangulation;
 	std::string customDatasetPath;
 	bool customPathProvided = false;
@@ -104,6 +104,19 @@ int main(int argc, char *argv[])
 				return 1;
 			}
 		}
+		else if (arg == "--faces-type" && i + 1 < argc)
+		{
+			auto it = facesTypeMap.find(argv[++i]);
+			if (it != facesTypeMap.end())
+			{
+				facesType = it->second;
+			}
+			else
+			{
+				std::cerr << "Unknown estimation type: " << argv[i] << std::endl;
+				return 1;
+			}
+		}
 		else if (arg == "--dataset-name" && i + 1 < argc)
 		{
 			auto it = datasetNameMap.find(argv[++i]);
@@ -118,7 +131,7 @@ int main(int argc, char *argv[])
 				return 1;
 			}
 		}
-		else if (arg == "--custom-dataset-path" && i + 1 < argc)
+		else if (arg == "--dataset-path" && i + 1 < argc)
 		{
 			customDatasetPath = argv[++i];
 			customPathProvided = true;
@@ -127,7 +140,7 @@ int main(int argc, char *argv[])
 		{
 			outputPath = argv[++i];
 		}
-		else if (arg == "--local-ba" && i + 1 < argc)
+		else if (arg == "--local-ba")
 		{
 			localBA =  true;
 		}
@@ -153,11 +166,11 @@ int main(int argc, char *argv[])
 				return 1;
 			}
 		}
-		else if (arg == "--trajectory" && i + 1 < argc)
+		else if (arg == "--trajectory")
 		{
 			trajectory = true;
 		}
-		else if (arg == "--display-pointcloud" && i + 1 < argc)
+		else if (arg == "--display-pointcloud")
 		{
 			displayPointCloud = true;
 		}
@@ -175,7 +188,7 @@ int main(int argc, char *argv[])
 	}
 
 	std::stringstream ss;
-	ss << "output_" << datasetPath << "_"
+	ss << outputPath << "output_"
 	   << (localBA ? "localBA" : "globalBA") << "_"
 	   << "frames" << processedFrames << "_"
 	   << "init" << initType << "_"

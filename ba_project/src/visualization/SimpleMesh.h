@@ -18,7 +18,8 @@
 enum FacesType
 {
 	Poisson,
-	GreedyProjectionTriangulation
+	GreedyProjectionTriangulation, 
+	None
 };
 
 struct Vertex

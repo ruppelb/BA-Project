@@ -95,6 +95,7 @@ void SfMHelper::estimatePoseUsingBA(Frame *frame)
     // optimize pose with motion only BA
     MotionOnlyBAOptimizerAngles optimizer = MotionOnlyBAOptimizerAngles();
     optimizer.setNbOfIterations(4);
+    optimizer.setNbOfMaxItPerBA(20);
     optimizer.optimizeCameraPose(frame);
 
     cout << "Optimized Pose \n"
@@ -194,6 +195,8 @@ Matrix4f SfMHelper::setUpDebugCam(std::vector<cv::Point3f> p3d, std::vector<Poin
 
 void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *map)
 {
+    float chiThresh = 5.991;
+    float sigmaFactor = 1.2;
     std::vector<Frame *> allNeighbors;
     // get best covisibility frames
     std::vector<Frame *> covisibleFrames = frame->getBestCovisibilityFrames(20);
@@ -250,124 +253,219 @@ void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *
                 if (!frameMP && !neighborMP)
                 {
 
-                    MapPoint *frameMP = frame->getMapPoint(indFrame);
-                    MapPoint *neighborMP = neighbor->getMapPoint(indNeighbor);
-                    // no points associated => triangulate new point
-                    if (!frameMP && !neighborMP)
-                    {
+                    triangulateMatches.push_back(match);
+                    triaCount++;
+                }
+                else if (!frameMP && neighborMP)
+                {
 
-                        triangulateMatches.push_back(match);
-                        triaCount++;
+                    // check if valid connection
+                    KeyPoint *keypoint = frame->getKeypoint(indFrame);
+
+                    Vector3f camCoord = (frame->getPose().inverse() * neighborMP->getPosition().homogeneous()).hnormalized();
+
+                    // check z positive
+                    if (camCoord.z() <= 0.)
+                    {
+                        continue;
                     }
-                    else if (!frameMP && neighborMP)
+
+                    Vector2f pixel = (frame->getIntrinsics() * camCoord).hnormalized();
+
+                    // check image bounds
+                    if (pixel.x() < 0 || pixel.x() >= frame->getWidth() || pixel.y() < 0 || pixel.y() >= frame->getHeight())
                     {
-
-                        // check if neighborMP is not already observed by frame
-                        if (!neighborMP->isObservedBy(frame))
-                        {
-                            // neighborMP has associated map point => add reference to frameMP
-
-                            // TODO:
-
-                            // project into image and check z aswell as image bounds maybe also reprojection error???
-
-                            // check viewing direction
-
-                            // check min/max depth of mappoint in refFrame compare with current
-                            // only match with keyframes which have similar distance (important because of octave)
-
-                            // check descriptor distance of point
-                            float distMapPoint = norm(frame->getDescriptor(match.queryIdx), neighborMP->getDescriptor(), NORM_L2);
-
-                            if (distMapPoint < 0.2)
-                            {
-                                neighborMP->addObservation(frame, indFrame);
-                                frame->addAssociatedMapPoint(indFrame, neighborMP);
-                                transferredToFrame++;
-                            }
-                        }
-                        else
-                        {
-                            // check descriptor distance to MP of both observations
-                            int indObserved = neighborMP->getObservedIndex(frame);
-                            cv::Mat descObserved = frame->getDescriptor(indObserved);
-                            cv::Mat descMatched = frame->getDescriptor(indFrame);
-
-                            float distObserved = norm(descObserved, neighborMP->getDescriptor(), NORM_L2);
-                            float distMatched = norm(descMatched, neighborMP->getDescriptor(), NORM_L2);
-
-                            // only update if new match is better than old
-                            if (distMatched < distObserved)
-                            {
-                                // reassign match in keyframe
-                                frame->eraseAssociatedMapPoint(indObserved);
-                                frame->addAssociatedMapPoint(indFrame, neighborMP);
-
-                                // reassign match in mapPoint
-                                neighborMP->replaceObservation(frame, indFrame);
-                                transferredToFrame++;
-                            }
-                        }
+                        continue;
                     }
-                    else if (!neighborMP && frameMP)
+
+                    float invSigmaP = 1.0 / pow(1.2, keypoint->octave);
+                    Vector2f pointObs = Vector2f(keypoint->pt.x, keypoint->pt.y);
+                    float squaredDist = (pixel - pointObs).norm();
+
+                    float chiSquare = squaredDist * invSigmaP;
+
+                    // check reprojection error
+                    if (chiSquare > chiThresh)
                     {
+                        continue;
+                    }
 
-                        // check if frameMP is not already observed by neighbor
-                        if (!frameMP->isObservedBy(neighbor))
+                    // check viewing angle (we want smaller than 60 degrees)
+                    Vector3f worldDir = (neighborMP->getPosition() - frame->getWorldPos()).normalized();
+                    Vector3f viewingNormal = neighborMP->getViewingDirection();
+
+                    if (worldDir.dot(viewingNormal) < 0.5)
+                    {
+                        continue;
+                    }
+
+                    // check if depth bounds mappoint is inside the scale pyramid of the points reference frame
+                    float worldDist = (neighborMP->getPosition() - frame->getWorldPos()).norm();
+                    float minDist = neighborMP->getMinDistance();
+                    float maxDist = neighborMP->getMaxDistance();
+                    if (worldDist > maxDist || worldDist < minDist)
+                    {
+                        continue;
+                    }
+
+                    // check if neighborMP is not already observed by frame
+                    if (!neighborMP->isObservedBy(frame))
+                    {
+                        // neighborMP has associated map point => add reference to frameMP
+
+                        // check descriptor distance of point
+                        float distMapPoint = norm(frame->getDescriptor(match.queryIdx), neighborMP->getDescriptor(), NORM_L2);
+
+                        if (distMapPoint < 0.2)
                         {
-                            // frameMP has associated map point => add reference to neighborMP
-
-                            // project into image and check z aswell as image bounds and maybe also reprojection error???
-
-                            // check viewing direction
-
-                            // check min/max depth of mappoint in refFrame compare with current
-                            // only match with keyframes which have similar distance (important because of octave)
-
-                            // check descriptor distance of point
-                            float distMapPoint = norm(frameMP->getDescriptor(), neighbor->getDescriptor(match.trainIdx), NORM_L2);
-
-                            if (distMapPoint < 0.2)
-                            {
-                                frameMP->addObservation(neighbor, indNeighbor);
-                                neighbor->addAssociatedMapPoint(indNeighbor, frameMP);
-                                transferredToNeighbor++;
-                            }
-                        }
-                        else
-                        {
-                            // check descriptor distance to MP of both observations
-                            int indObserved = frameMP->getObservedIndex(neighbor);
-                            cv::Mat descObserved = neighbor->getDescriptor(indObserved);
-                            cv::Mat descMatched = neighbor->getDescriptor(indNeighbor);
-
-                            float distObserved = norm(descObserved, frameMP->getDescriptor(), NORM_L2);
-                            float distMatched = norm(descMatched, frameMP->getDescriptor(), NORM_L2);
-
-                            // only update if new match is better than old
-                            if (distMatched < distObserved)
-                            {
-                                // reassign match in keyframe
-                                neighbor->eraseAssociatedMapPoint(indObserved);
-                                neighbor->addAssociatedMapPoint(indNeighbor, frameMP);
-
-                                // reassign match in mapPoint
-                                frameMP->replaceObservation(neighbor, indNeighbor);
-                                transferredToNeighbor++;
-                            }
+                            neighborMP->addObservation(frame, indFrame);
+                            frame->addAssociatedMapPoint(indFrame, neighborMP);
+                            transferredToFrame++;
                         }
                     }
                     else
                     {
-                        // both points associated => fuse map points: keep point with more observations and transfer observations to other
+                        // check descriptor distance to MP of both observations
+                        int indObserved = neighborMP->getObservedIndex(frame);
+                        cv::Mat descObserved = frame->getDescriptor(indObserved);
+                        cv::Mat descMatched = frame->getDescriptor(indFrame);
 
-                        // TODO: Before fuse check descriptor distance, viewing direction compatible and spatial distance and fuse based on results
+                        float distObserved = norm(descObserved, neighborMP->getDescriptor(), NORM_L2);
+                        float distMatched = norm(descMatched, neighborMP->getDescriptor(), NORM_L2);
 
+                        // only update if new match is better than old
+                        if (distMatched < distObserved)
+                        {
+                            // reassign match in keyframe
+                            frame->eraseAssociatedMapPoint(indObserved);
+                            frame->addAssociatedMapPoint(indFrame, neighborMP);
+
+                            // reassign match in mapPoint
+                            neighborMP->replaceObservation(frame, indFrame);
+                            transferredToFrame++;
+                        }
+                    }
+                }
+                else if (!neighborMP && frameMP)
+                {
+
+                    // check if valid connection
+                    KeyPoint *keypoint = neighbor->getKeypoint(indNeighbor);
+
+                    Vector3f camCoord = (neighbor->getPose().inverse() * frameMP->getPosition().homogeneous()).hnormalized();
+
+                    // check z positive
+                    if (camCoord.z() <= 0.)
+                    {
+                        continue;
+                    }
+
+                    Vector2f pixel = (neighbor->getIntrinsics() * camCoord).hnormalized();
+
+                    // check image bounds
+                    if (pixel.x() < 0 || pixel.x() >= neighbor->getWidth() || pixel.y() < 0 || pixel.y() >= neighbor->getHeight())
+                    {
+                        continue;
+                    }
+
+                    float invSigmaP = 1.0 / pow(1.2, keypoint->octave);
+                    Vector2f pointObs = Vector2f(keypoint->pt.x, keypoint->pt.y);
+                    float squaredDist = (pixel - pointObs).norm();
+
+                    float chiSquare = squaredDist * invSigmaP;
+
+                    // check reprojection error
+                    if (chiSquare > chiThresh)
+                    {
+                        continue;
+                    }
+
+                    // check viewing angle (we want smaller than 60 degrees)
+                    Vector3f worldDir = (frameMP->getPosition() - neighbor->getWorldPos()).normalized();
+                    Vector3f viewingNormal = frameMP->getViewingDirection();
+
+                    if (worldDir.dot(viewingNormal) < 0.5)
+                    {
+                        continue;
+                    }
+
+                    // check if depth bounds mappoint is inside the scale pyramid of the points reference frame
+                    float worldDist = (frameMP->getPosition() - neighbor->getWorldPos()).norm();
+                    float minDist = frameMP->getMinDistance();
+                    float maxDist = frameMP->getMaxDistance();
+                    if (worldDist > maxDist || worldDist < minDist)
+                    {
+                        continue;
+                    }
+
+                    // check if frameMP is not already observed by neighbor
+                    if (!frameMP->isObservedBy(neighbor))
+                    {
+                        // frameMP has associated map point => add reference to neighborMP
+
+                        // check descriptor distance of point
+                        float distMapPoint = norm(frameMP->getDescriptor(), neighbor->getDescriptor(match.trainIdx), NORM_L2);
+
+                        if (distMapPoint < 0.2)
+                        {
+                            frameMP->addObservation(neighbor, indNeighbor);
+                            neighbor->addAssociatedMapPoint(indNeighbor, frameMP);
+                            transferredToNeighbor++;
+                        }
+                    }
+                    else
+                    {
+                        // check descriptor distance to MP of both observations
+                        int indObserved = frameMP->getObservedIndex(neighbor);
+                        cv::Mat descObserved = neighbor->getDescriptor(indObserved);
+                        cv::Mat descMatched = neighbor->getDescriptor(indNeighbor);
+
+                        float distObserved = norm(descObserved, frameMP->getDescriptor(), NORM_L2);
+                        float distMatched = norm(descMatched, frameMP->getDescriptor(), NORM_L2);
+
+                        // only update if new match is better than old
+                        if (distMatched < distObserved)
+                        {
+                            // reassign match in keyframe
+                            neighbor->eraseAssociatedMapPoint(indObserved);
+                            neighbor->addAssociatedMapPoint(indNeighbor, frameMP);
+
+                            // reassign match in mapPoint
+                            frameMP->replaceObservation(neighbor, indNeighbor);
+                            transferredToNeighbor++;
+                        }
+                    }
+                }
+                else
+                {
+                    // both points associated => fuse map points: keep point with more observations and transfer observations to other
+
+                    // TODO: Check spatial distance???
+
+                    // Check viewing direction compatible
+                    Vector3f viewDirFrame = frameMP->getViewingDirection();
+                    Vector3f viewDirNeighbor = neighborMP->getViewingDirection();
+
+                    if (viewDirFrame.dot(viewDirNeighbor) < 0.0)
+                    {
+                        continue;
+                    }
+
+                    // check descriptor distance
+                    float descDist = norm(frameMP->getDescriptor(), neighborMP->getDescriptor(), NORM_L2);
+                    if (descDist < 0.3)
+                    {
                         if (frameMP->getNumObserved() > neighborMP->getNumObserved())
                         {
                             if (neighborMP->fuse(frameMP))
                             {
                                 map->eraseMapPoint(neighborMP);
+                                auto it = std::find(m_recentlyAddedPoints.begin(), m_recentlyAddedPoints.end(), neighborMP);
+                                if (it != m_recentlyAddedPoints.end())
+                                {
+                                    m_recentlyAddedPoints.erase(it);
+                                }
+                                delete neighborMP;
                             }
                         }
                         else
@@ -375,6 +473,12 @@ void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *
                             if (frameMP->fuse(neighborMP))
                             {
                                 map->eraseMapPoint(frameMP);
+                                auto it = std::find(m_recentlyAddedPoints.begin(), m_recentlyAddedPoints.end(), frameMP);
+                                if (it != m_recentlyAddedPoints.end())
+                                {
+                                    m_recentlyAddedPoints.erase(it);
+                                }
+                                delete frameMP;
                             }
                         }
 
@@ -382,48 +486,41 @@ void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *
                     }
                 }
             }
+        }
 
-            // triangulate points
-            if (triangulateMatches.size() > 0)
-            {
-                std::vector<bool> mask;
-                std::vector<Eigen::Vector3f> triangulatePointsPos = triangulatePoints(frame, neighbor, &triangulateMatches, true, mask);
-
-                // process results
-                for (int j = 0; j < triangulatePointsPos.size(); j++)
-                {
-                    if (mask[j])
-                    {
-                        cv::DMatch match = triangulateMatches[j];
-                        // Create new MapPoint
-                        MapPoint *newMapPoint = new MapPoint(triangulatePointsPos[j], frame, match.queryIdx);
-
-                        // Add other frame as observation
-                        newMapPoint->addObservation(neighbor, match.trainIdx);
-
-                        // Add newMapPoint reference to both frames
-                        frame->addAssociatedMapPoint(match.queryIdx, newMapPoint);
-                        neighbor->addAssociatedMapPoint(match.trainIdx, newMapPoint);
-
-                        map->addMapPoint(newMapPoint);
-                    }
-                }
-            }
+        // triangulate points
+        if (triangulateMatches.size() > 0)
+        {
+            triangulatePoints(frame, neighbor, &triangulateMatches, map, true);
         }
     }
+
     cout << "#Triangulated: " << triaCount << endl;
     cout << "#Fused: " << fusedCount << endl;
     cout << "#Transferred to frame: " << transferredToFrame << endl;
     cout << "#Transferred to neighbor: " << transferredToNeighbor << endl;
     // shouldn't be necessary
+    /*
+    //for all mappoints of frame: update normals and descriptors
+    std::vector<MapPoint*> mapPoints = frame->getMapPoints();
+    for (int i = 0; i < mapPoints.size(); i++) {
+        MapPoint* mp = mapPoints[i];
 
+        if (mp) {
+            mp->computeDescriptor();
+            mp->computeViewingDirection();
+        }
+    }*/
+
+    std::cout << "Before Covisibility" << std::endl;
     frame->updateCovisibilityGraph();
+    std::cout << "After Covisibility" << std::endl;
 }
 
 bool SfMHelper::recoverPose(Frame *frame1, Frame *frame2, std::vector<DMatch> *matches, Matrix4f &pose)
 {
 
-    // init values for scoring
+    // init values for scoring (similar to the way orb slam does it)
     double sigma = 1.0;
     const double th = 3.841;
     const double thScore = 5.991;
@@ -447,12 +544,16 @@ bool SfMHelper::recoverPose(Frame *frame1, Frame *frame2, std::vector<DMatch> *m
     cv::eigen2cv(frame1->getIntrinsics(), intrinsicMatrix);
     intrinsicMatrix.convertTo(intrinsicMatrix, CV_64FC1);
 
+    // std::vector<cv::Point3f> p3d{ {0, 0, 10},{1, 0, 10},{2, 0, 10}, {100, 0, 10},{0, 1, 10},{0, 2, 10},{0, 100, 10},{1, 1, 10},{2, 2, 10},{100, 100, 10} };
+    // setUpDebugCam(p3d,points1, points2, intrinsicMatrix);
+
     // compute fundamental mat
     // mask indicates inliers/outliers for recovered pose
     cv::Mat maskH, maskE;
     // Calculate the Essential Matrix
     cv::Mat essentialMat = cv::findEssentialMat(points1, points2, intrinsicMatrix, RANSAC, 0.999, 1.0, maskE);
 
+    // cv::Mat fundamentalMat = cv::findFundamentalMat(points2, points1, maskF, RANSAC,0.1,0.99);
     // compute homography
     cv::Mat homographyMat = cv::findHomography(points1, points2, RANSAC, 1.0, maskH, 2000, 0.999);
 
@@ -683,11 +784,8 @@ Eigen::Matrix4f SfMHelper::convertToMatrix4f(cv::Mat R, cv::Mat t)
     return combined;
 }
 
-std::vector<Vector3f> SfMHelper::triangulatePoints(Frame *frame1, Frame *frame2, std::vector<DMatch> *matches, bool checkBaseline, std::vector<bool> &mask)
+void SfMHelper::triangulatePoints(Frame *frame1, Frame *frame2, std::vector<DMatch> *matches, SceneMap *map, bool checkBaseline)
 {
-    std::vector<Vector3f> points3D = std::vector<Vector3f>(matches->size(), Vector3f::Identity());
-
-    mask = std::vector<bool>(matches->size(), false);
 
     // check if baseline is big enough (compare distance between cameras with median map point depth in frame 2)
     if (checkBaseline)
@@ -696,7 +794,7 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame *frame1, Frame *frame2,
         float ratioBaseLine = baseLine / frame2->getMedianMapPointDepth();
         if (ratioBaseLine < 0.01)
         {
-            return points3D;
+            return;
         }
     }
 
@@ -730,7 +828,6 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame *frame1, Frame *frame2,
         pt.y = points4D.at<float>(1, i) / points4D.at<float>(3, i);
         pt.z = points4D.at<float>(2, i) / points4D.at<float>(3, i);
         newPoint = Vector3f(pt.x, pt.y, pt.z);
-        points3D[i] = newPoint;
 
         // sanity check
         // check if in front of both cams
@@ -765,6 +862,7 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame *frame1, Frame *frame2,
         if (chiSquare1 > chiThresh || chiSquare2 > chiThresh)
         {
             badCounter++;
+            continue;
         }
 
         // Check scale consistency (assure that ratio of distances is roughly equal to inverse ratio of octave scales)
@@ -774,24 +872,37 @@ std::vector<Vector3f> SfMHelper::triangulatePoints(Frame *frame1, Frame *frame2,
         if (worldDist1 == 0 || worldDist2 == 0)
         {
             badCounter++;
+            continue;
         }
 
         float ratioOctaveScale = octaveScale2 / octaveScale1;
         float ratioWorldDist = worldDist1 / worldDist2;
         float ratioFactor = 1.5f;
 
-        if (ratioWorldDist * ratioFactor >= ratioOctaveScale && ratioWorldDist <= ratioOctaveScale * ratioFactor)
-        {
-            mask[i] = true;
-        }
-        else
+        if (ratioWorldDist * ratioFactor < ratioOctaveScale || ratioWorldDist > ratioOctaveScale * ratioFactor)
         {
             badCounter++;
+            continue;
+        }
+
+        // triangulate point
+        MapPoint *newMapPoint = new MapPoint(newPoint, frame1, (*matches)[i].queryIdx);
+
+        // Add other frame as observation
+        newMapPoint->addObservation(frame2, (*matches)[i].trainIdx);
+
+        // Add newMapPoint reference to both frames
+        frame1->addAssociatedMapPoint((*matches)[i].queryIdx, newMapPoint);
+        frame2->addAssociatedMapPoint((*matches)[i].trainIdx, newMapPoint);
+
+        map->addMapPoint(newMapPoint);
+
+        if (checkBaseline)
+        {
+            m_recentlyAddedPoints.push_back(newMapPoint);
         }
     }
-
     // std::cout << "Sorted out: " << badCounter << " points of " << matches->size() << endl;
-    return points3D;
 }
 
 cv::Mat SfMHelper::getCVProjectionMatrix(Frame *frame)
@@ -886,4 +997,37 @@ Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map)
     Eigen::Matrix4f predictedNextPose = lastPose * avgDiff;
 
     return predictedNextPose;
+}
+
+void SfMHelper::cullRecentMapPoints(Frame *currentFrame, SceneMap *map)
+{
+    std::vector<MapPoint *> updatedList;
+
+    for (int i = 0; i < m_recentlyAddedPoints.size(); i++)
+    {
+        MapPoint *mapPoint = m_recentlyAddedPoints[i];
+
+        // TODO: add found ratio
+
+        if (mapPoint->isInvalid())
+        {
+            continue;
+        }
+        else if ((currentFrame->getID() - mapPoint->getReferenceFrame()->getID()) >= 2 && mapPoint->getNumObserved() <= 2)
+        {
+            mapPoint->erase();
+            map->eraseMapPoint(mapPoint);
+            continue;
+        }
+        else if ((currentFrame->getID() - mapPoint->getReferenceFrame()->getID()) >= 3)
+        {
+            continue;
+        }
+        else
+        {
+            updatedList.push_back(mapPoint);
+        }
+    }
+
+    m_recentlyAddedPoints = updatedList;
 }

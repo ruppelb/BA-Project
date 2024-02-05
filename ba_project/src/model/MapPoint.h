@@ -15,35 +15,53 @@ class MapPoint
 public:
 	MapPoint(Vector3f worldPosition, Frame *observingFrame, size_t indexInFrame);
 
-	// Getters and setters for map point attributes
 	Vector2f getCorresponding2DKeyPointPosition(Frame *frame);
+
 	Vector3f getPosition();
 	void setPosition(Vector3f position);
-	void addObservation(Frame *observingFrame, size_t index);
-	void addObservationFast(Frame *observingFrame, size_t index);
-	void replaceObservation(Frame *observingFrame, size_t index);
-	Vector3f getViewingDirection();
-	cv::Mat getDescriptor();
-	std::map<Frame *, size_t> *getObservingKeyframes();
-	int getNumObserved();
-	Frame *getReferenceFrame();
 
-	// combine two map points
+	void addObservation(Frame *observingFrame, size_t index);
+
+	void addObservationFast(Frame *observingFrame, size_t index);
+
+	void replaceObservation(Frame *observingFrame, size_t index);
+
+	void removeObservation(Frame *frame);
+
+	Vector3f getViewingDirection();
+
+	cv::Mat getDescriptor();
+
+	std::map<Frame *, size_t> *getObservingKeyframes();
+
+	int getNumObserved();
+
 	bool fuse(MapPoint *other);
 
-	// compute viewing direction from the point
 	void computeViewingDirection();
 
-	// compute the descriptor from the observing frames
 	void computeDescriptor();
 
-	// check if the map point is observed by the frame
 	bool isObservedBy(Frame *frame);
 
-	// get the index of the observed frame in the map point
 	int getObservedIndex(Frame *frame);
 
+	Frame *getReferenceFrame();
+
 	Vector4uc getReferenceColor();
+
+	float getMinDistance();
+	float getMaxDistance();
+
+	void erase();
+
+	bool isInvalid();
+
+	/*template <typename T>
+	friend std::ostream& operator << (std::ostream& outs, const MapPoint& mp)
+	{
+		return outs << "pos(" << mp.getPosition() << ")";
+	}*/
 
 	std::string toString()
 	{
@@ -51,6 +69,8 @@ public:
 	}
 
 private:
+	void computeReferenceColor();
+
 	Vector3f m_worldPosition;
 	Vector3f m_viewingDirection;
 	std::map<Frame *, size_t> m_observingKeyframes; // the (value, size_t) should be the index in the mapPoint list for the (key as) keyFrame
@@ -58,5 +78,11 @@ private:
 
 	cv::Mat m_descriptor;
 	Frame *m_referenceKeyframe;
+	int m_referenceIndex;
 	std::mutex m_pointMutex;
+
+	float m_maxDist;
+	float m_minDist;
+
+	bool m_invalid = false;
 };

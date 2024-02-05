@@ -17,8 +17,7 @@ enum FeatureType
 {
 	HarrisCorner,
 	ShiTomasi,
-	SURF,
-	None
+	SURF
 };
 
 using namespace std;
@@ -54,7 +53,7 @@ public:
 	void surf(Frame *frame);
 
 private:
-	FeatureType m_featureType = None;
+	FeatureType m_featureType = SURF;
 	bool m_drawFeatures = false;
 	bool m_drawMatches = false;
 	cv::Ptr<cv::xfeatures2d::SURF> m_surfDetector;

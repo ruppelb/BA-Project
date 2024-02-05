@@ -1,22 +1,22 @@
 #pragma once
 
+#include <mutex>
 #include <vector>
 #include <iostream>
 #include "../utils/Eigen.h"
+
 #include "../ba/FeatureProcessor.h"
 #include "MapPoint.h"
 #include "opencv2/core.hpp"
 #include <opencv2/core/eigen.hpp>
-#include <mutex>
 
 using namespace std;
 
 class Frame
 {
 public:
-	Frame(cv::Mat color,cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor* fp, int FrameID,const double timeStamp);
+	Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor *fp, int FrameID, const double timeStamp);
 
-	// Getters and setters for frame attributes
 	void setPose(Matrix4f pose);
 	void setColor(cv::Mat color);
 	void setDepth(cv::Mat depth);
@@ -46,21 +46,21 @@ public:
 	int getID();
 	Vector3f getWorldPos();
 	double getTimeStamp();
+	int getHeight();
+	int getWidth();
 
-	// Adds a new frame to the covisibility graph
 	void addCovisibilityFrame(Frame *pKF, const int &weight);
-	// Updates the covisibility graph
 	void updateCovisibilityGraph();
-	// Returns the best n covisibility frames
 	std::vector<Frame *> getBestCovisibilityFrames(int n);
+
+	float getMedianMapPointDepth();
 
 	template <typename T>
 	std::ostream &operator<<(std::ostream &outs)
 	{
 		return outs << "()";
+		// TODO fix return outs << "(" << m_pose.getTranslation()  << ")";
 	}
-
-	float getMedianMapPointDepth();
 
 private:
 	int m_frameID;
@@ -82,11 +82,37 @@ private:
 
 	std::map<Frame *, int> m_covisibilityWeights;
 	std::vector<Frame *> m_orderedCovisibilityFrames;
+	// std::vector<int> m_orderedCovisibilityWeights;
 
 	// for corner detectors
 	vector<cv::Point2f> m_corners;
 	FeatureProcessor *m_fp;
-	
+
 	std::mutex m_frameMutex;
+
 	double m_timeStamp;
+	// vector<vector<vector <int>>> pixelToFeature; //map of feature ids per pixel w*h*features (multiple features since we have subpixel precision points)
 };
+
+// class KeyFrame : Frame {
+// private:
+// public:
+//	std::vector<cv::KeyPoint> keypoints;
+//
+//	KeyFrame() {
+//
+//	}
+//	KeyFrame(Vector3f translation, Vector3f rotation) {
+//		pose = Pose(translation, rotation);
+//	}
+//
+//	Vector3f getCameraTranslation() {
+//		return Vector3f::Identity();
+//	};
+//	Vector3f getCameraRotation() {
+//		return Vector3f::Identity();
+//	};
+//	std::vector<MapPoint>* get3DMapPoints() {
+//		return NULL;
+//	};
+// };

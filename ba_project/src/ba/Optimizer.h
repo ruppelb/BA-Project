@@ -167,8 +167,8 @@ private:
 class BAOptimizer
 {
 public:
-    BAOptimizer() : m_nIterations(3)
-    // ,m_cameraIntrinsics{ Eigen::Matrix3f::Identity() }
+    BAOptimizer() : m_nIterations(3),
+                    m_nMaxItPerBA(200)
     {
     }
 
@@ -177,11 +177,16 @@ public:
         m_nIterations = nIterations;
     }
 
+    void setNbOfMaxItPerBA(unsigned nMaxItPerBA)
+    {
+        m_nMaxItPerBA = nMaxItPerBA;
+    }
+
 protected:
     unsigned m_nIterations;
-    Eigen::Matrix3f m_cameraIntrinsics;
+    unsigned m_nMaxItPerBA;
 
-    void removeOutlier(Frame *frame);
+    void pruneCorrespondences(Frame *frame, bool considerOutlier = true);
     void configureSolver(ceres::Solver::Options &options);
 };
 
@@ -193,7 +198,7 @@ class GlobalBAOptimizer : public BAOptimizer
 public:
     GlobalBAOptimizer() {}
 
-    void optimizeCamerasAndMapPoints(SceneMap *optimizedMap);
+    void optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool eraseOutliers);
 
 private:
     void prepareConstraints(const std::vector<Frame *> &frames, const std::vector<MapPoint *> &points,
@@ -208,7 +213,7 @@ class GlobalBAOptimizerAngles : public BAOptimizer
 public:
     GlobalBAOptimizerAngles() {}
 
-    void optimizeCamerasAndMapPoints(SceneMap *optimizedMap);
+    void optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool eraseOutliers);
 
 private:
     void prepareConstraints(const std::vector<Frame *> &frames, const std::vector<MapPoint *> &points,
@@ -223,7 +228,6 @@ public:
     void optimizeCameraPose(Frame *frame);
 
 private:
-    void configureSolverMO(ceres::Solver::Options &options);
     void prepareConstraints(Frame *frame, const std::vector<MapPoint *> &points, bool useHuberLoss,
                             ceres::Problem &problem, Matrix<double, 3, 4> &optimizedExtr, std::map<MapPoint *, Vector3d> &optimizedPoints) const;
 };
@@ -237,7 +241,6 @@ public:
     void optimizeCameraPose(Frame *frame);
 
 private:
-    void configureSolverMO(ceres::Solver::Options &options);
     void prepareConstraints(Frame *frame, const std::vector<MapPoint *> &points,
                             bool useHuberLoss, ceres::Problem &problem, Matrix<double, 6, 1> &optimizedExtr, std::map<MapPoint *, Vector3d> &optimizedPoints) const;
 };

@@ -7,9 +7,10 @@
 #include <pcl/io/ply_io.h>
 #include "../model/SceneMap.h"
 
-class Visualizer {
+class Visualizer
+{
 public:
-	Visualizer(SceneMap* map, bool displayViewingNormals = false, bool displayOutliers = false);
+	Visualizer(SceneMap *map, bool displayViewingNormals = false, bool displayOutliers = false);
 	~Visualizer();
 
 	void processEvents();
@@ -20,11 +21,11 @@ private:
 	bool m_stop;
 	bool m_displayOutliers;
 	bool m_displayViewingNormals;
-	SceneMap* m_map;
+	SceneMap *m_map;
 	pcl::visualization::PCLVisualizer::Ptr m_viewer;
-	std::thread* m_visualizationThread;
+	std::thread *m_visualizationThread;
 
 	pcl::PointCloud<pcl::PointXYZRGB>::Ptr inlierCloud;
 	pcl::PointCloud<pcl::PointXYZ>::Ptr outlierCloud;
-	pcl::PointCloud <pcl::Normal>::Ptr inlierNormalCloud;
+	pcl::PointCloud<pcl::Normal>::Ptr inlierNormalCloud;
 };

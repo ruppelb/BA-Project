@@ -26,6 +26,8 @@ public:
 
 	void replaceObservation(Frame* observingFrame, size_t index);
 
+	void removeObservation(Frame* frame);
+
 	Vector3f getViewingDirection();
 
 	cv::Mat getDescriptor();
@@ -51,6 +53,10 @@ public:
 	float getMinDistance();
 	float getMaxDistance();
 
+	void erase();
+
+	bool isInvalid();
+
 	/*template <typename T>
 	friend std::ostream& operator << (std::ostream& outs, const MapPoint& mp)
 	{
@@ -63,6 +69,8 @@ public:
 	
 private:
 
+	void computeReferenceColor();
+
 	Vector3f m_worldPosition;
 	Vector3f m_viewingDirection;
 	std::map<Frame*, size_t> m_observingKeyframes; // the (value, size_t) should be the index in the mapPoint list for the (key as) keyFrame
@@ -70,8 +78,11 @@ private:
 
 	cv::Mat m_descriptor;
 	Frame* m_referenceKeyframe;
+	int m_referenceIndex;
 	std::mutex m_pointMutex;
 
 	float m_maxDist;
 	float m_minDist;
+
+	bool m_invalid = false;
 };

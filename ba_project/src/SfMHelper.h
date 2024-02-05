@@ -32,7 +32,7 @@ public:
     // Function to get initial pose from constant speed assumption
     Eigen::Matrix4f getPoseFromConstantSpeed(SceneMap *map);
 
-    void cullRecentMapPoints(Frame* currentFrame);
+    void cullRecentMapPoints(Frame* currentFrame, SceneMap* map);
 private:
     EstimationType estimation;
     std::vector<MapPoint*> m_recentlyAddedPoints;

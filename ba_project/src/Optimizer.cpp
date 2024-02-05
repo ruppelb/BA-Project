@@ -65,7 +65,7 @@ void BAOptimizer::configureSolver(ceres::Solver::Options& options) {
     options.use_nonmonotonic_steps = false;
     options.linear_solver_type = ceres::DENSE_SCHUR; //DENSE_SCHUR advised; Ceres tutorial says that it is "well large for DENSE_QR anyways"
     options.minimizer_progress_to_stdout = 1;
-    options.max_num_iterations = 300;
+    options.max_num_iterations = 100;
     options.num_threads = 4;
     options.logging_type = ceres::SILENT;
 }
@@ -230,12 +230,31 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap
             frames.at(i)->setPose(newExtr.inverse());
 
             //remove outlier from all frames
-            removeOutlier(frames.at(i));
+            removeOutlier(frames.at(i),false);
         }
 
     }
-    // TODO remove cross-reference for outliers
-    // TODO remove mappoints with less than two observations
+
+    // Remove cross-reference for outliers
+    for (int i = 0; i < frames.size(); i++) {
+        int keypoints = frames[i]->getKeypointCount();
+        for (int j = 0; j < keypoints; j++) {
+            if (frames[i]->isOutlier(j)) {
+                
+                MapPoint* point = frames[i]->getMapPoint(j);
+                if(point){
+                    frames[i]->eraseAssociatedMapPoint(j);
+                    point->removeObservation(frames[i]);
+
+                    //remove mappoints with less than three observations
+                    if (point->getNumObserved() <= 2) {
+                        point->erase();
+                        optimizedMap->eraseMapPoint(point);
+                    }
+                }
+            }
+        }
+    }
 }
 void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<Frame*>& frames, const std::vector<MapPoint*>& points, ceres::Problem& problem, std::vector<Matrix<double, 6, 1>>& optimizedExtr, std::map<MapPoint*, Vector3d>& optimizedPoints) const {
 

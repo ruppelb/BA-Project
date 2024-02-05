@@ -803,7 +803,10 @@ void SfMHelper::triangulatePoints(Frame* frame1, Frame* frame2, std::vector<DMat
         frame2->addAssociatedMapPoint((*matches)[i].trainIdx, newMapPoint);
 
         map->addMapPoint(newMapPoint);
-        m_recentlyAddedPoints.push_back(newMapPoint);
+
+        if (checkBaseline) {
+            m_recentlyAddedPoints.push_back(newMapPoint);
+        }
     }
     //std::cout << "Sorted out: " << badCounter << " points of " << matches->size() << endl;
 }
@@ -896,6 +899,30 @@ Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map){
     return predictedNextPose;
 }
 
-void SfMHelper::cullRecentMapPoints(Frame* currentFrame)
+void SfMHelper::cullRecentMapPoints(Frame* currentFrame, SceneMap* map)
 {
+    std::vector<MapPoint*> updatedList;
+
+    for (int i = 0; i < m_recentlyAddedPoints.size(); i++) {
+        MapPoint* mapPoint = m_recentlyAddedPoints[i];
+
+        //TODO: add found ratio
+
+        if (mapPoint->isInvalid()) {
+            continue;
+        }
+        else if ((currentFrame->getID() - mapPoint->getReferenceFrame()->getID()) >= 2 && mapPoint->getNumObserved() <= 2) {
+            mapPoint->erase();
+            map->eraseMapPoint(mapPoint);
+            continue;
+        }
+        else if ((currentFrame->getID() - mapPoint->getReferenceFrame()->getID()) >= 3) {
+            continue;
+        }
+        else {
+            updatedList.push_back(mapPoint);
+        }
+    }
+
+    m_recentlyAddedPoints = updatedList;
 }

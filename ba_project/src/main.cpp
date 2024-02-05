@@ -170,7 +170,7 @@ int main() {
 			//Matrix4f pose = Matrix4f::Identity();
 			//sfMHelper->recoverPose(lastFrame, currentFrame, &matches, pose);
 			//currentFrame->setPose(lastFrame->getPose() * pose);
-			
+			sfMHelper->cullRecentMapPoints(currentFrame, map);
 
 			// After we set the pose for the new camera, we can triangulate points that were not recorded yet
 			std::vector<DMatch> triangulateMatches;

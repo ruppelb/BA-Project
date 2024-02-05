@@ -1017,6 +1017,7 @@ void SfMHelper::cullRecentMapPoints(Frame *currentFrame, SceneMap *map)
         {
             mapPoint->erase();
             map->eraseMapPoint(mapPoint);
+            delete mapPoint;
             continue;
         }
         else if ((currentFrame->getID() - mapPoint->getReferenceFrame()->getID()) >= 3)

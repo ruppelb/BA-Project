@@ -77,12 +77,13 @@ public:
 			return false;
 
 		float timestamp_value = 1.0f;
-		while (file.good()) {
+		while (file.good())
+		{
 			Eigen::Matrix4f traj;
 			traj.setIdentity();
 			file >> traj(0) >> traj(1) >> traj(2) >> traj(3) >> traj(4) >> traj(5) >> traj(6) >> traj(7) >> traj(8) >> traj(9) >> traj(10) >> traj(11) >> traj(12) >> traj(13) >> traj(14) >> traj(15);
 
-			//traj = traj.inverse().eval(); // could be a GT trajectory convention from Freiburg datasets?
+			// traj = traj.inverse().eval(); // could be a GT trajectory convention from Freiburg datasets?
 			m_trajectory.push_back(traj);
 
 			// increasing timestamps are set with an increment of 0.01 (similar to the Freiburg dataset)
@@ -291,8 +292,9 @@ public:
 		return m_currentTrajectory;
 	}
 
-	//get timestamp	
-	double getTimeStamp() {
+	// get timestamp
+	double getTimeStamp()
+	{
 		return m_trajectoryTimeStamps[m_currentIdx];
 	}
 

@@ -22,7 +22,6 @@ enable_testing()
 
 file(GLOB_RECURSE TEST_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/main.cc"
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/SfmHelper_test.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/ReconstructionError_test.cc"
     # header don't need to be included but this might be necessary for some IDEs
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h"

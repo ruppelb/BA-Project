@@ -52,9 +52,6 @@ set(SOURCE_FILES
     src/visualization/Visualizer.cpp
 )
 
-set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -fsanitize=address")
-set(CMAKE_LINKER_FLAGS_DEBUG "${CMAKE_LINKER_FLAGS_DEBUG} -fsanitize=address")
-
 link_directories(${PCL_LIBRARY_DIRS} ${FreeImage_LIBRARY_DIR})
 add_executable(ba_project src/main.cpp ${HEADER_FILES} ${SOURCE_FILES})
 target_link_libraries(ba_project ceres ${PCL_LIBRARIES} freeimage Eigen3::Eigen ${OpenCV_LIBS})

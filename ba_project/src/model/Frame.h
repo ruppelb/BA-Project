@@ -49,17 +49,20 @@ public:
 	int getHeight();
 	int getWidth();
 
-	void addCovisibilityFrame(Frame *pKF, const int &weight);
+	void addCovisibilityFrame(Frame *frame, const int &weight);
+	void removeCovisibilityFrame(Frame *frame);
 	void updateCovisibilityGraph();
 	std::vector<Frame *> getBestCovisibilityFrames(int n);
+	std::vector<Frame *> getAllCovisibilityFrames();
 
 	float getMedianMapPointDepth();
+
+	void erase();
 
 	template <typename T>
 	std::ostream &operator<<(std::ostream &outs)
 	{
 		return outs << "()";
-		// TODO fix return outs << "(" << m_pose.getTranslation()  << ")";
 	}
 
 private:
@@ -91,28 +94,5 @@ private:
 	std::mutex m_frameMutex;
 
 	double m_timeStamp;
-	// vector<vector<vector <int>>> pixelToFeature; //map of feature ids per pixel w*h*features (multiple features since we have subpixel precision points)
+	bool isCulled = false;
 };
-
-// class KeyFrame : Frame {
-// private:
-// public:
-//	std::vector<cv::KeyPoint> keypoints;
-//
-//	KeyFrame() {
-//
-//	}
-//	KeyFrame(Vector3f translation, Vector3f rotation) {
-//		pose = Pose(translation, rotation);
-//	}
-//
-//	Vector3f getCameraTranslation() {
-//		return Vector3f::Identity();
-//	};
-//	Vector3f getCameraRotation() {
-//		return Vector3f::Identity();
-//	};
-//	std::vector<MapPoint>* get3DMapPoints() {
-//		return NULL;
-//	};
-// };

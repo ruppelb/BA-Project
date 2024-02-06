@@ -8,12 +8,6 @@
 #include "./metrics/ReconstructionError.h"
 #include "./ba/FeatureProcessor.h"
 
-/*
- * TODO General:
- * - Address sanitizing
- * - Check global ba function
- */
-
 using namespace std;
 using namespace cv;
 
@@ -24,7 +18,7 @@ const std::map<std::string, FacesType> facesTypeMap = {{"poisson", Poisson}, {"g
 const std::map<std::string, std::pair<DatasetName, std::string>> datasetNameMap = {
 	{"FreiburgXYZ", {FreiburgXYZ, "../../data/rgbd_dataset_freiburg1_xyz/"}},
 	{"FreiburgTeddy", {FreiburgTeddy, "../../data/rgbd_dataset_freiburg1_teddy/"}},
-	{"ReplicaRoom", {ReplicaRoom, "../../data/Replica/Replica/room0/"}}};
+	{"ReplicaRoom", {ReplicaRoom, "../../data/Replica/room0/"}}};
 const std::map<std::string, FeatureType> featureTypeMap = {
 	{"harriscorner", HarrisCorner},
 	{"shitomasi", ShiTomasi},
@@ -47,6 +41,7 @@ void printHelp()
 	std::cout << "  --feature-type [harriscorner|shitomasi|surf] ---------- Set the feature detection type\n";
 	std::cout << "  --trajectory ------------------------------------------ Set if you want to save the trajectory to a file\n";
 	std::cout << "  --display-pointcloud ---------------------------------- Display the pointcloud in real time\n";
+	std::cout << "  --cull-frames ----------------------------------------- Cull frames\n";
 }
 
 int main(int argc, char *argv[])
@@ -67,6 +62,7 @@ int main(int argc, char *argv[])
 	FeatureType featureType = FeatureType::SURF;
 	bool trajectory = false;
 	bool displayPointCloud = false;
+	bool cullFrames = false;
 
 	// Parse command-line arguments
 	for (int i = 1; i < argc; ++i)
@@ -142,16 +138,15 @@ int main(int argc, char *argv[])
 		}
 		else if (arg == "--local-ba")
 		{
-			localBA =  true;
+			localBA = true;
 		}
 		else if (arg == "--frames" && i + 1 < argc)
 		{
 			processedFrames = std::stoi(argv[++i]);
 		}
-		else if (arg == "--reconstruction-error" && i + 1 < argc)
+		else if (arg == "--reconstruction-error")
 		{
 			computeReconstructionError = true;
-			reconstructionErrorDatasetPath = argv[++i];
 		}
 		else if (arg == "--feature-type" && i + 1 < argc)
 		{
@@ -173,6 +168,10 @@ int main(int argc, char *argv[])
 		else if (arg == "--display-pointcloud")
 		{
 			displayPointCloud = true;
+		}
+		else if (arg == "--cull-frames")
+		{
+			cullFrames = true;
 		}
 		else
 		{
@@ -198,17 +197,20 @@ int main(int argc, char *argv[])
 	// combine outputpath and stringstream
 	outputPath = outputPath + ss.str();
 
-	BundleAdjustment ba(featureType, initType, estimation, facesType, datasetPath, selectedDataset, outputPath, localBA, processedFrames, trajectory, displayPointCloud);
+	BundleAdjustment ba(featureType, initType, estimation, facesType, datasetPath, selectedDataset, outputPath, localBA, processedFrames, trajectory, displayPointCloud, cullFrames);
 	ba.run();
 
 	if (computeReconstructionError)
-	{		
-		//calculating the reconstruction error on the replica dataset 
-		if (selectedDataset == DatasetName::ReplicaRoom) {
+	{
+		// calculating the reconstruction error on the replica dataset
+		if (selectedDataset == DatasetName::ReplicaRoom)
+		{
 			ReconstructionError reconError = ReconstructionError();
 			double errorValue = reconError.computeReconstructionError(ba.getMap(), datasetPath + "../room0_mesh.ply");
 			std::cout << "errorValue " << errorValue << std::endl;
-		} else {
+		}
+		else
+		{
 			std::cout << "Reconstruction error can only be computed on the Replica dataset" << std::endl;
 		}
 	}

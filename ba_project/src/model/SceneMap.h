@@ -36,6 +36,7 @@ public:
 	std::vector<float> getMutable3DPointForMapPoint(MapPoint &mapPoint);
 	int getMapPointCount();
 	int getKeyFrameCount();
+	void eraseKeyFrame(Frame *frame);
 
 private:
 	std::mutex m_mapMutex;

@@ -20,23 +20,29 @@ class SfMHelper
 public:
     SfMHelper(EstimationType m_estimation = EstimationType::PNP) : estimation(m_estimation) {}
 
+    // Function to estimate the pose of the current frame, given the estimation type
     void estimatePose(Frame *frame);
 
+    // Estimate a pose based on 2D-2D correspondences
     bool recoverPose(Frame *frame1, Frame *frame2, std::vector<cv::DMatch> *matches, Matrix4f &pose);
 
     Eigen::Matrix4f convertToMatrix4f(cv::Mat R, cv::Mat t);
 
+    // Triangulate points from two frames to create 3D points
     void triangulatePoints(Frame *frame1, Frame *frame2, std::vector<cv::DMatch> *matches, SceneMap *map, bool checkBaseline);
 
     cv::Mat getCVProjectionMatrix(Frame *frame);
 
     Eigen::Matrix4f setUpDebugCam(std::vector<cv::Point3f> p3d, std::vector<cv::Point2f> &points1, std::vector<cv::Point2f> &points2, cv::Mat &intr);
+    
     void searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *map);
 
     // Function to get initial pose from constant speed assumption
     Eigen::Matrix4f getPoseFromConstantSpeed(SceneMap *map);
 
     void cullRecentMapPoints(Frame *currentFrame, SceneMap *map);
+
+    void cullRedundantKeyframes(Frame *currentFrame, SceneMap *map);
 
 private:
     EstimationType estimation;

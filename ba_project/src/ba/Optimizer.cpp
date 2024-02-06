@@ -172,13 +172,18 @@ void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool
             }
         }
 
-        // remove mappoints with less than three observations
+        // remove mappoints with less than three observations and update descriptors and viewing directions
         for (int i = 0; i < points.size(); i++)
         {
             if (points[i]->getNumObserved() <= 2)
             {
                 points[i]->erase();
                 optimizedMap->eraseMapPoint(points[i]);
+            }
+            else
+            {
+                points[i]->computeDescriptor();
+                points[i]->computeViewingDirection();
             }
         }
     }
@@ -218,7 +223,7 @@ void GlobalBAOptimizer::prepareConstraints(const std::vector<Frame *> &frames, c
 
                 // loss function (soft selection)
                 auto loss_function = new ceres::HuberLoss(sqrt(5.991));
-                // expects double*; TODO investigate if it could improve performance by adding parameter blocks???
+                // expects double*; 
                 problem.AddResidualBlock(cost_function,
                                          loss_function,
                                          optimizedExtr[i].data(),
@@ -308,13 +313,18 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap *optimizedMap
             }
         }
 
-        // remove mappoints with less than three observations
+        // remove mappoints with less than three observations and update descriptors and viewing directions
         for (int i = 0; i < points.size(); i++)
         {
             if (points[i]->getNumObserved() <= 2)
             {
                 points[i]->erase();
                 optimizedMap->eraseMapPoint(points[i]);
+            }
+            else
+            {
+                points[i]->computeDescriptor();
+                points[i]->computeViewingDirection();
             }
         }
     }
@@ -355,7 +365,7 @@ void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<Frame *> &fra
                     AngleReprojectionError::Create(keypointPos, frame->getIntrinsics());
                 // loss function (soft selection)
                 auto loss_function = new ceres::HuberLoss(sqrt(5.991));
-                // expects double*; TODO investigate if it could improve performance by adding parameter blocks???
+                // expects double*;
                 problem.AddResidualBlock(cost_function,
                                          loss_function,
                                          optimizedExtr[i].data(),
@@ -376,9 +386,6 @@ void MotionOnlyBAOptimizer::optimizeCameraPose(Frame *frame)
 
         Matrix<double, 3, 4> optimizedExtr;
         std::map<MapPoint *, Vector3d> optimizedPoints;
-
-        // TODO optional filtering of correspondences (possibly partly done in the FeatureProcessor?)
-        // pruneCorrespondences(matches);
 
         // Prepare BA constraints
 
@@ -460,9 +467,6 @@ void MotionOnlyBAOptimizerAngles::optimizeCameraPose(Frame *frame)
 
         Matrix<double, 6, 1> optimizedExtr;
         std::map<MapPoint *, Vector3d> optimizedPoints;
-
-        // TODO optional filtering of correspondences (possibly partly done in the FeatureProcessor?)
-        // pruneCorrespondences(matches);
 
         // Prepare BA constraints
 

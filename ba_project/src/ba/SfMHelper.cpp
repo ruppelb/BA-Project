@@ -73,16 +73,6 @@ Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(Frame *frame, std::map<int, int>
 
             return eigenMatrix.inverse();
         }
-
-        /*
-        solvePnPRefineLM(objectPoints,imagePoints,cameraMatrix,distCoeffs,rvec,tvec);
-        cv::Mat rotationMatrix;
-        cv::Rodrigues(rvec, rotationMatrix);
-
-        eigenMatrix = convertToMatrix4f(rotationMatrix, tvec);
-        cout << "Optimized: \n" << eigenMatrix << endl;
-        return eigenMatrix.inverse();
-        */
     }
 
     return eigenMatrix;
@@ -439,9 +429,6 @@ void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *
                 else
                 {
                     // both points associated => fuse map points: keep point with more observations and transfer observations to other
-
-                    // TODO: Check spatial distance???
-
                     // Check viewing direction compatible
                     Vector3f viewDirFrame = frameMP->getViewingDirection();
                     Vector3f viewDirNeighbor = neighborMP->getViewingDirection();
@@ -499,18 +486,6 @@ void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *
     cout << "#Fused: " << fusedCount << endl;
     cout << "#Transferred to frame: " << transferredToFrame << endl;
     cout << "#Transferred to neighbor: " << transferredToNeighbor << endl;
-    // shouldn't be necessary
-    /*
-    //for all mappoints of frame: update normals and descriptors
-    std::vector<MapPoint*> mapPoints = frame->getMapPoints();
-    for (int i = 0; i < mapPoints.size(); i++) {
-        MapPoint* mp = mapPoints[i];
-
-        if (mp) {
-            mp->computeDescriptor();
-            mp->computeViewingDirection();
-        }
-    }*/
 
     std::cout << "Before Covisibility" << std::endl;
     frame->updateCovisibilityGraph();
@@ -704,12 +679,6 @@ bool SfMHelper::recoverPose(Frame *frame1, Frame *frame2, std::vector<DMatch> *m
 
         std::vector<cv::Mat> Rs, ts, ns;
         decomposeHomographyMat(homographyMat, intrinsicMatrix, Rs, ts, ns);
-
-        /*
-        for (int i = 0; i < Rs.size(); i++) {
-            cout << Rs[i] << endl;
-            cout << ts[i] << endl;
-        }*/
 
         std::vector<int> res;
         // rectify points
@@ -1007,8 +976,6 @@ void SfMHelper::cullRecentMapPoints(Frame *currentFrame, SceneMap *map)
     {
         MapPoint *mapPoint = m_recentlyAddedPoints[i];
 
-        // TODO: add found ratio
-
         if (mapPoint->isInvalid())
         {
             continue;
@@ -1031,4 +998,78 @@ void SfMHelper::cullRecentMapPoints(Frame *currentFrame, SceneMap *map)
     }
 
     m_recentlyAddedPoints = updatedList;
+}
+
+void SfMHelper::cullRedundantKeyframes(Frame *currentFrame, SceneMap *map)
+{
+    // cull frames which have over 90% associated mappoints that are observed by at least 3 other frames (within one octave interval).
+    std::vector<Frame *> neighbors = currentFrame->getAllCovisibilityFrames();
+    int counter = 0;
+    for (int i = 0; i < neighbors.size(); i++)
+    {
+        Frame *frame = neighbors[i];
+
+        if (frame->getID() == 0 || frame->getID() == 1)
+        {
+            continue;
+        }
+
+        std::vector<MapPoint *> mapPoints = frame->getMapPoints();
+
+        int numberRedundantMapPoints = 0;
+        int numberMapPoints = 0;
+
+        for (int j = 0; j < mapPoints.size(); j++)
+        {
+            MapPoint *mapPoint = mapPoints[j];
+
+            if (mapPoint)
+            {
+                if (!mapPoint->isInvalid())
+                {
+                    numberMapPoints++;
+
+                    if (mapPoint->getNumObserved() > 3)
+                    {
+
+                        int octave = frame->getKeypoint(j)->octave;
+                        int numValidObservations = 0;
+                        std::map<Frame *, size_t> observingKeyframes = mapPoint->getObservingKeyframes();
+
+                        for (auto it = observingKeyframes.begin(); it != observingKeyframes.end(); it++)
+                        {
+
+                            Frame *observingFrame = it->first;
+
+                            if (observingFrame == frame)
+                                continue;
+
+                            int observedOctave = observingFrame->getKeypoint(it->second)->octave;
+
+                            // only consider frames which observe the point with the same or a smaller octave (further away)
+                            if (observedOctave <= octave + 1)
+                            {
+                                numValidObservations++;
+                                if (numValidObservations >= 3)
+                                {
+                                    // if at mappoint is observed by at least 3 other frames consider it as redundant observation.
+                                    numberRedundantMapPoints++;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (numberMapPoints * 0.95 < numberRedundantMapPoints)
+        {
+            // cull frame
+            frame->erase();
+            map->eraseKeyFrame(frame);
+            counter++;
+        }
+    }
+    // cout << "Culled " << counter << " frames" << endl;
 }

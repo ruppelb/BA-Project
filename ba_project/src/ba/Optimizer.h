@@ -232,7 +232,6 @@ private:
                             ceres::Problem &problem, Matrix<double, 3, 4> &optimizedExtr, std::map<MapPoint *, Vector3d> &optimizedPoints) const;
 };
 
-// TODO has a problem with nand again; optimizer or error problem?
 class MotionOnlyBAOptimizerAngles : public BAOptimizer
 {
 public:

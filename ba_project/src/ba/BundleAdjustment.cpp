@@ -91,6 +91,7 @@ void BundleAdjustment::run()
 					initialFrame->setPose(Matrix4f::Identity());
 					initializer->setRefFrame(initialFrame);
 					hasReferenceFrame = true;
+					frameCounter = 0;
 				}
 				else
 				{
@@ -107,6 +108,7 @@ void BundleAdjustment::run()
 						cout << "Resetting Initializer" << endl;
 						delete initialFrame;
 						hasReferenceFrame = false;
+						frameCounter = -1;
 					}
 					else
 					{
@@ -181,11 +183,16 @@ void BundleAdjustment::run()
 			// Search points in neighbor keyframes
 			sfmHelper->searchInNeighbors(currentFrame, &featureProcessor, map);
 
-			if (localBA)
+			if (cullFrames)
+			{
+				sfmHelper->cullRedundantKeyframes(currentFrame, map);
+			}
+
+			if (localBA && map->getKeyFrameCount() > 10)
 			{
 				runLocalBA();
 			}
-			else
+			else if (!localBA)
 			{
 				optimizer->setNbOfIterations(1);
 				optimizer->setNbOfMaxItPerBA(10);

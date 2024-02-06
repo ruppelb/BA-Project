@@ -22,6 +22,12 @@ void SceneMap::eraseMapPoint(MapPoint *point)
 	m_mapPoints.erase(point);
 }
 
+void SceneMap::eraseKeyFrame(Frame *frame)
+{
+	std::lock_guard<std::mutex> lock(m_frameMutex);
+	m_keyframes.erase(frame);
+}
+
 std::vector<Frame *> SceneMap::getKeyFrames()
 {
 	std::lock_guard<std::mutex> lock(m_frameMutex);

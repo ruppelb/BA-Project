@@ -8,19 +8,22 @@ MapPoint::MapPoint(Vector3f worldPosition, Frame *observingFrame, size_t indexIn
 	: m_referenceKeyframe(observingFrame), m_worldPosition(worldPosition), m_referenceIndex(indexInFrame)
 {
 	m_observingKeyframes.insert(std::make_pair(observingFrame, indexInFrame));
-	m_descriptor = observingFrame->getDescriptors().row(indexInFrame).clone(); // observingFrame->getDescriptors()(Range(0, 1), Range::all()).clone();
-	m_viewingDirection = (m_worldPosition - observingFrame->getPose().block(0, 3, 3, 1)).normalized();
+	if (observingFrame)
+	{
+		m_descriptor = observingFrame->getDescriptors().row(indexInFrame).clone(); // observingFrame->getDescriptors()(Range(0, 1), Range::all()).clone();
+		m_viewingDirection = (m_worldPosition - observingFrame->getPose().block(0, 3, 3, 1)).normalized();
 
-	// set initial min and max depth
-	float worldDist = (m_worldPosition - observingFrame->getWorldPos()).norm();
-	float levelScale = pow(1.2, observingFrame->getKeypoint(indexInFrame)->octave);
-	float maxScale = pow(1.2, 7);
+		// set initial min and max depth
+		float worldDist = (m_worldPosition - observingFrame->getWorldPos()).norm();
+		float levelScale = pow(1.2, observingFrame->getKeypoint(indexInFrame)->octave);
+		float maxScale = pow(1.2, 7);
 
-	m_maxDist = worldDist * levelScale;
-	m_minDist = m_maxDist / maxScale;
+		m_maxDist = worldDist * levelScale;
+		m_minDist = m_maxDist / maxScale;
 
-	// compute reference color;
-	computeReferenceColor();
+		// compute reference color;
+		computeReferenceColor();
+	}
 }
 
 Vector2f MapPoint::getCorresponding2DKeyPointPosition(Frame *frame)
@@ -107,10 +110,10 @@ cv::Mat MapPoint::getDescriptor()
 	return m_descriptor;
 }
 
-std::map<Frame *, size_t> *MapPoint::getObservingKeyframes()
+std::map<Frame *, size_t> MapPoint::getObservingKeyframes()
 {
 	std::lock_guard<std::mutex> lock(m_pointMutex);
-	return &m_observingKeyframes;
+	return m_observingKeyframes;
 }
 
 int MapPoint::getNumObserved()

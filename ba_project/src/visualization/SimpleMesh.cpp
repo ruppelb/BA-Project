@@ -16,7 +16,7 @@ void SimpleMesh::createMesh(SceneMap *map)
 		Vector3f position = map_points[idx]->getPosition();
 		// go through map of all observing frames for the map point and check if they are outliers
 		bool isOutlier = false;
-		for (auto &pair : *(map_points[idx]->getObservingKeyframes()))
+		for (auto &pair : (map_points[idx]->getObservingKeyframes()))
 		{
 			Frame *frame = pair.first;
 			size_t indexInFrame = pair.second;
@@ -91,47 +91,6 @@ void SimpleMesh::createMesh(SceneMap *map)
 	}
 
 	std::cout << "After filtering: " << m_vertices.size() << endl;
-
-	/*
-	//remove outliers with pcl
-	cout << "#Before stat filter: " << cloud->points.size() << endl;
-	pcl::PCLPointCloud2::Ptr cloud2(new pcl::PCLPointCloud2());
-	pcl::toPCLPointCloud2(*cloud, *cloud2);
-	pcl::PCLPointCloud2::Ptr cloud_filtered(new pcl::PCLPointCloud2());
-
-	pcl::StatisticalOutlierRemoval<pcl::PCLPointCloud2> sor;
-	sor.setInputCloud(cloud2);
-	sor.setMeanK(4);
-	sor.setKeepOrganized(false);
-	sor.setStddevMulThresh(0.0000000000001);
-	sor.filter(*cloud_filtered);
-	pcl::PointCloud<pcl::PointXYZRGB>::Ptr cloud_out(new pcl::PointCloud<pcl::PointXYZRGB>);
-	pcl::fromPCLPointCloud2(*cloud_filtered, *cloud_out);
-	*/
-	/*
-	m_xs.push_back(position.x());
-	m_ys.push_back(position.y());
-	m_zs.push_back(position.z());
-
-	std::sort(m_xs.begin(), m_xs.end());
-	std::sort(m_ys.begin(), m_ys.end());
-	std::sort(m_zs.begin(), m_zs.end());
-
-	int minIndex = std::ceil(m_xs.size() * 0.025);
-	int maxIndex = std::floor(m_xs.size() * 0.975);
-	float x_min = m_xs[minIndex];
-	float x_max = m_xs[maxIndex];
-	float y_min = m_ys[minIndex];
-	float y_max = m_ys[maxIndex];
-	float z_min = m_zs[minIndex];
-	float z_max = m_zs[maxIndex];
-	cout << "Selected max x: " << x_max << " y: " << y_max << " z: " << z_max << endl;
-	cout << "Selected min x: " << x_min << " y: " << y_min << " z: " << z_min << endl;
-
-	//sort out vertices with too large values
-		if (pos.x() <= x_max && pos.x() >= x_min && pos.y() <= y_max && pos.y() >= y_min && pos.z() <= z_max && pos.z() >= z_min) {
-					}
-	*/
 
 	Vector3f maxVec, minVec;
 

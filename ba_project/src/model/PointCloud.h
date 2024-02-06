@@ -99,7 +99,6 @@ public:
                     continue;
                 }
 
-                // TODO: Compute the normals using central differences.; with respect to du and dv
                 normalsTmp[idx] = Vector3f(du, dv, -1.f); // Needs to be replaced.
                 normalsTmp[idx].normalize();
             }

@@ -32,7 +32,7 @@ public:
 
 	cv::Mat getDescriptor();
 
-	std::map<Frame *, size_t> *getObservingKeyframes();
+	std::map<Frame *, size_t> getObservingKeyframes();
 
 	int getNumObserved();
 
@@ -56,12 +56,6 @@ public:
 	void erase();
 
 	bool isInvalid();
-
-	/*template <typename T>
-	friend std::ostream& operator << (std::ostream& outs, const MapPoint& mp)
-	{
-		return outs << "pos(" << mp.getPosition() << ")";
-	}*/
 
 	std::string toString()
 	{

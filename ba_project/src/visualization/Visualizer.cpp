@@ -77,9 +77,8 @@ void Visualizer::onRender()
 				Vector3f viewNormal = map_points[idx]->getViewingDirection() * -1.;
 				// go through map of all observing frames for the map point and check if they are outliers
 				bool isOutlier = false;
-				for (auto &pair : *(map_points[idx]->getObservingKeyframes()))
-				{
-					Frame *frame = pair.first;
+				for (auto& pair : (map_points[idx]->getObservingKeyframes())) {
+					Frame* frame = pair.first;
 					size_t indexInFrame = pair.second;
 					if (frame->isOutlier(indexInFrame))
 					{
@@ -93,10 +92,7 @@ void Visualizer::onRender()
 				{
 					// get color from reference frame
 					Vector4uc color = map_points[idx]->getReferenceColor();
-					/*
-					if (map_points[idx]->getNumObserved() == 2) {
-						color = Vector4uc(0,255,0,255);
-					}*/
+
 					inlierCloud->push_back(pcl::PointXYZRGB(position.x(), position.y(), position.z(), color.x(), color.y(), color.z()));
 					inlierNormalCloud->push_back(pcl::Normal(viewNormal.x(), viewNormal.y(), viewNormal.z()));
 				}

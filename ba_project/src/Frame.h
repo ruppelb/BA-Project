@@ -51,11 +51,15 @@ public:
 	int getHeight();
 	int getWidth();
 
-	void addCovisibilityFrame(Frame* pKF, const int& weight);
+	void addCovisibilityFrame(Frame* frame, const int& weight);
+	void removeCovisibilityFrame(Frame* frame);
 	void updateCovisibilityGraph();
 	std::vector<Frame*> getBestCovisibilityFrames(int n);
-	
+	std::vector<Frame*> getAllCovisibilityFrames();
+
 	float getMedianMapPointDepth();
+
+	void erase();
 
 	template <typename T>
 	std::ostream& operator << (std::ostream& outs)
@@ -94,6 +98,7 @@ private:
 
 	
 	double m_timeStamp;
+	bool isCulled = false;
 	//vector<vector<vector <int>>> pixelToFeature; //map of feature ids per pixel w*h*features (multiple features since we have subpixel precision points)
 };
 

@@ -204,7 +204,7 @@ int Frame::getWidth()
 	return m_color.cols;
 }
 
-void Frame::addCovisibilityFrame(Frame* pKF, const int& weight)
+void Frame::addCovisibilityFrame(Frame* frame, const int& weight)
 {
 	std::map<Frame*, int> covisibilityWeights;
 	{
@@ -213,11 +213,11 @@ void Frame::addCovisibilityFrame(Frame* pKF, const int& weight)
 	}
 
 	//insert into map, if already existing, only update weight
-	if (covisibilityWeights.find(pKF) != covisibilityWeights.end()) {
-		covisibilityWeights[pKF] = weight;
+	if (covisibilityWeights.find(frame) != covisibilityWeights.end()) {
+		covisibilityWeights[frame] = weight;
 	}
 	else {
-		covisibilityWeights.insert(std::make_pair(pKF, weight));
+		covisibilityWeights.insert(std::make_pair(frame, weight));
 	}
 
 	//update best covisible frames
@@ -239,7 +239,39 @@ void Frame::addCovisibilityFrame(Frame* pKF, const int& weight)
 		m_orderedCovisibilityFrames = vector<Frame*>(sortedFrames.begin(), sortedFrames.end());
 		m_covisibilityWeights = covisibilityWeights;
 	}
-	
+}
+
+void Frame::removeCovisibilityFrame(Frame* frame)
+{
+	std::map<Frame*, int> covisibilityWeights;
+	{
+		std::lock_guard<std::mutex> lock(m_frameMutex);
+		covisibilityWeights = m_covisibilityWeights;
+	}
+
+	if (covisibilityWeights.find(frame) != covisibilityWeights.end()) {
+		covisibilityWeights.erase(frame);
+
+		//update best covisible frames
+		//flip map, so we can sort after weight
+		vector<pair<int, Frame*> > inv;
+		for (auto it = covisibilityWeights.begin(); it != covisibilityWeights.end(); it++) {
+			inv.push_back(make_pair(it->second, it->first));
+		}
+
+		std::sort(inv.begin(), inv.end());
+
+		std::vector<Frame*> sortedFrames;
+		for (int i = 0; i < inv.size(); i++) {
+			sortedFrames.push_back(inv[i].second);
+		}
+
+		{
+			std::lock_guard<std::mutex> lock(m_frameMutex);
+			m_orderedCovisibilityFrames = vector<Frame*>(sortedFrames.begin(), sortedFrames.end());
+			m_covisibilityWeights = covisibilityWeights;
+		}
+	}
 }
 
 void Frame::updateCovisibilityGraph()
@@ -255,9 +287,9 @@ void Frame::updateCovisibilityGraph()
 		MapPoint* mp = mapPoints[i];
 
 		if (mp && !isOutlier(i)) {
-			map<Frame*, size_t>* observations = mp->getObservingKeyframes();
+			map<Frame*, size_t> observations = mp->getObservingKeyframes();
 
-			for (auto it = observations->begin(); it != observations->end(); it++) {
+			for (auto it = observations.begin(); it != observations.end(); it++) {
 				
 				if (it->first == this) {
 					continue;
@@ -276,7 +308,7 @@ void Frame::updateCovisibilityGraph()
 
 	//for sorting
 	vector<pair<int, Frame*>> inv;
-
+	std::map<Frame*, int> sortedCovisibilityWeights;
 	for (auto it = covisibilityWeights.begin(); it != covisibilityWeights.end(); it++) {
 		if (it->second > maxConnections) {
 			maxFrame = it->first;
@@ -288,6 +320,8 @@ void Frame::updateCovisibilityGraph()
 
 			//add edge
 			it->first->addCovisibilityFrame(this, it->second);
+
+			sortedCovisibilityWeights.insert(pair(it->first, it->second));
 		}
 	}
 
@@ -295,6 +329,7 @@ void Frame::updateCovisibilityGraph()
 	if (inv.empty()) {
 		inv.push_back(make_pair(maxConnections, maxFrame));
 		maxFrame->addCovisibilityFrame(this,maxConnections);
+		sortedCovisibilityWeights.insert(pair(maxFrame, maxConnections));
 	}
 
 	//compute sorted list for best covisibility frames
@@ -308,7 +343,7 @@ void Frame::updateCovisibilityGraph()
 	{
 		std::lock_guard<std::mutex> lock(m_frameMutex);
 		//update current graph with new one
-		m_covisibilityWeights = covisibilityWeights;
+		m_covisibilityWeights = sortedCovisibilityWeights;
 		m_orderedCovisibilityFrames = vector<Frame*>(sortedFrames.begin(), sortedFrames.end());
 	}
 	
@@ -323,6 +358,12 @@ std::vector<Frame*> Frame::getBestCovisibilityFrames(int n)
 	}
 
 	return std::vector<Frame*>(m_orderedCovisibilityFrames.begin(), m_orderedCovisibilityFrames.begin()+n);
+}
+
+std::vector<Frame*> Frame::getAllCovisibilityFrames()
+{
+	std::lock_guard<std::mutex> lock(m_frameMutex);
+	return m_orderedCovisibilityFrames;
 }
 
 float Frame::getMedianMapPointDepth()
@@ -346,6 +387,26 @@ float Frame::getMedianMapPointDepth()
 	std::sort(depths.begin(), depths.end());
 
 	return depths[(depths.size() - 1)/2];
+}
+
+void Frame::erase()
+{
+	//erase covisibility graph edges
+	for (auto it = m_covisibilityWeights.begin(); it != m_covisibilityWeights.end(); it++) {
+		it->first->removeCovisibilityFrame(this);
+	}
+	
+	//erase observations
+	for (int i = 0; i < m_mapPoints.size(); i++) {
+		if (m_mapPoints[i]) {
+			m_mapPoints[i]->removeObservation(this);
+		}
+	}
+
+	std::lock_guard<std::mutex> lock(m_frameMutex);
+	isCulled = true;
+	m_covisibilityWeights.clear();
+	m_mapPoints.clear();
 }
 
 

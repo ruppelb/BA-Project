@@ -32,7 +32,7 @@ public:
 
 	cv::Mat getDescriptor();
 
-	std::map<Frame*, size_t>* getObservingKeyframes();
+	std::map<Frame*, size_t> getObservingKeyframes();
 	
 	int getNumObserved();
 

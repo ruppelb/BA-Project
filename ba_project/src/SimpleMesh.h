@@ -79,7 +79,7 @@ void addMockPointsForCube() {
 			Vector3f position = map_points[idx]->getPosition();
 			// go through map of all observing frames for the map point and check if they are outliers
 			bool isOutlier = false;
-			for (auto& pair : *(map_points[idx]->getObservingKeyframes())) {
+			for (auto& pair : (map_points[idx]->getObservingKeyframes())) {
 				Frame* frame = pair.first;
 				size_t indexInFrame = pair.second;
 				if (frame->isOutlier(indexInFrame)) {

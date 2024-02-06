@@ -33,6 +33,8 @@ public:
     Eigen::Matrix4f getPoseFromConstantSpeed(SceneMap *map);
 
     void cullRecentMapPoints(Frame* currentFrame, SceneMap* map);
+
+    void cullRedundantKeyframes(Frame* currentFrame, SceneMap* map);
 private:
     EstimationType estimation;
     std::vector<MapPoint*> m_recentlyAddedPoints;

@@ -155,11 +155,15 @@ void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap* optimizedMap, bool
             }
         }
 
-        //remove mappoints with less than three observations
+        //remove mappoints with less than three observations and update descriptors and viewing directions
         for (int i = 0; i < points.size(); i++) {
             if (points[i]->getNumObserved() <= 2) {
                 points[i]->erase();
                 optimizedMap->eraseMapPoint(points[i]);
+            }
+            else {
+                points[i]->computeDescriptor();
+                points[i]->computeViewingDirection();
             }
         }
     }
@@ -276,11 +280,14 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap
             }
         }
 
-        //remove mappoints with less than three observations
+        //remove mappoints with less than three observations and update descriptors and viewing directions
         for (int i = 0; i < points.size(); i++) {
             if (points[i]->getNumObserved() <= 2) {
                 points[i]->erase();
                 optimizedMap->eraseMapPoint(points[i]);
+            }else {
+                points[i]->computeDescriptor();
+                points[i]->computeViewingDirection();
             }
         }
     }

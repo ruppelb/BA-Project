@@ -104,7 +104,7 @@ int main() {
 				}
 				cv::waitKey();
 			}
-			Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor,frameCounter ,sensor.getTimeStamp());
+			Frame* currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor, frameCounter,sensor.getTimeStamp());
 
 			if (!initialized) {
 				if (!initer) {
@@ -113,6 +113,7 @@ int main() {
 					initialFrame = currentFrame;
 					initer = new Initializer(initialFrame, Standard, map, sfMHelper);
 					initialFrame->setPose(Matrix4f::Identity());
+					frameCounter = 0;
 				}
 				else {
 					std::vector<DMatch> matches = featureProcessor.matchFeatures(initialFrame, currentFrame);
@@ -127,6 +128,7 @@ int main() {
 						delete initialFrame;
 						delete initer;
 						initer = static_cast<Initializer*>(NULL);
+						frameCounter = -1;
 					}
 					else {
 						SimpleMesh initMesh = SimpleMesh(map);
@@ -211,6 +213,8 @@ int main() {
 			optimizer.setNbOfIterations(1);
 			optimizer.setNbOfMaxItPerBA(10);
 			optimizer.optimizeCamerasAndMapPoints(map,true);
+
+			//sfMHelper->cullRedundantKeyframes(currentFrame,map);
 
 			lastLastPose = lastFrame->getPose();
 			lastFrame = currentFrame;

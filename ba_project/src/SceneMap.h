@@ -26,6 +26,7 @@ public:
 	void addKeyFrame(Frame* frame);
 	void addMapPoint(MapPoint* point);
 	void eraseMapPoint(MapPoint* point);
+	void eraseKeyFrame(Frame* frame);
 	std::vector<Frame*> getKeyFrames();
 	std::vector<MapPoint*> getMapPoints();
 	std::vector<float> getMutableCameraForFrame(Frame& frame);

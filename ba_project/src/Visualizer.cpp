@@ -70,7 +70,7 @@ void Visualizer::onRender()
 				Vector3f viewNormal = map_points[idx]->getViewingDirection()*-1.;
 				// go through map of all observing frames for the map point and check if they are outliers
 				bool isOutlier = false;
-				for (auto& pair : *(map_points[idx]->getObservingKeyframes())) {
+				for (auto& pair : (map_points[idx]->getObservingKeyframes())) {
 					Frame* frame = pair.first;
 					size_t indexInFrame = pair.second;
 					if (frame->isOutlier(indexInFrame)) {

@@ -927,3 +927,67 @@ void SfMHelper::cullRecentMapPoints(Frame* currentFrame, SceneMap* map)
 
     m_recentlyAddedPoints = updatedList;
 }
+
+void SfMHelper::cullRedundantKeyframes(Frame* currentFrame, SceneMap* map)
+{
+    //cull frames which have over 90% associated mappoints that are observed by at least 3 other frames (within one octave interval).
+    std::vector<Frame*> neighbors = currentFrame->getAllCovisibilityFrames();
+    int counter = 0;
+    for (int i = 0; i < neighbors.size(); i++) {
+        Frame* frame = neighbors[i];
+
+        if (frame->getID() == 0 || frame->getID() == 1) {
+            continue;
+        }
+
+        std::vector<MapPoint*> mapPoints = frame->getMapPoints();
+
+        int numberRedundantMapPoints = 0;
+        int numberMapPoints = 0;
+
+        for (int j = 0; j < mapPoints.size(); j++) {
+            MapPoint* mapPoint = mapPoints[j];
+
+            if (mapPoint) {
+                if (!mapPoint->isInvalid()) {
+                    numberMapPoints++;
+
+                    if(mapPoint->getNumObserved() > 3){
+                        
+                        int octave = frame->getKeypoint(j)->octave;
+                        int numValidObservations = 0;
+                        std::map<Frame*, size_t> observingKeyframes = mapPoint->getObservingKeyframes();
+
+                        for (auto it = observingKeyframes.begin(); it != observingKeyframes.end(); it++) {
+
+                            Frame* observingFrame = it->first;
+
+                            if (observingFrame == frame)
+                                continue;
+
+                            int observedOctave = observingFrame->getKeypoint(it->second)->octave;
+
+                            //only consider frames which observe the point with the same or a smaller octave (further away) 
+                            if (observedOctave <= octave + 1) {
+                                numValidObservations++;
+                                if (numValidObservations >= 3) {
+                                    //if at mappoint is observed by at least 3 other frames consider it as redundant observation.
+                                    numberRedundantMapPoints++;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (numberMapPoints * 0.95 < numberRedundantMapPoints) {
+            //cull frame
+            frame->erase();
+            map->eraseKeyFrame(frame);
+            counter++;
+        }
+    }
+    //cout << "Culled " << counter << " frames" << endl;
+}

@@ -61,7 +61,7 @@ int main(int argc, char *argv[])
 	std::string reconstructionErrorDatasetPath;
 	FeatureType featureType = FeatureType::SURF;
 	bool trajectory = false;
-	bool displayPointCloud = true;
+	bool displayPointCloud = false;
 	bool cullFrames = false;
 
 	// Parse command-line arguments
@@ -147,7 +147,7 @@ int main(int argc, char *argv[])
 		else if (arg == "--reconstruction-error")
 		{
 			computeReconstructionError = true;
-		}
+ 		}
 		else if (arg == "--feature-type" && i + 1 < argc)
 		{
 			auto it = featureTypeMap.find(argv[++i]);

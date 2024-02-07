@@ -58,6 +58,8 @@ public:
 	float getMedianMapPointDepth();
 
 	void erase();
+	void setKeyFrame();
+	bool isKeyFrame();
 
 	template <typename T>
 	std::ostream &operator<<(std::ostream &outs)
@@ -95,4 +97,5 @@ private:
 
 	double m_timeStamp;
 	bool isCulled = false;
+	bool m_isKeyFrame = false;
 };

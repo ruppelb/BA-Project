@@ -39,113 +39,114 @@ void BundleAdjustment::run()
 	int frameCounter = -1;
 	for (int i = 0; sensor.processNextFrame() && i < processedFrames; i++)
 	{
+
+		frameCounter++;
+		cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
+
+		if (DISPLAY_COLOR)
+		{
+			cv::namedWindow("Color Image", cv::WindowFlags::WINDOW_AUTOSIZE);
+			if (!colorImg.data)
+			{
+				printf("No color image data \n");
+			}
+			else
+			{
+				cv::Mat convImg;
+				cv::cvtColor(colorImg, convImg, cv::COLOR_BGRA2RGBA);
+				cv::imshow("Color Image", convImg);
+			}
+			cv::waitKey();
+		}
+
+		cv::Mat depthImg = cv::Mat(sensor.getDepthImageHeight(), sensor.getDepthImageWidth(), CV_32FC1, sensor.getDepth());
+
+		if (DISPLAY_DEPTH)
+		{
+			cv::namedWindow("Depth Image", cv::WindowFlags::WINDOW_AUTOSIZE);
+			if (!depthImg.data)
+			{
+				printf("No depth image data \n");
+			}
+			else
+			{
+				cv::Mat convImg;
+				depthImg.convertTo(convImg, CV_8UC1);
+				convImg *= 10.0;
+				cv::imshow("Depth Image", convImg);
+			}
+			cv::waitKey();
+		}
+		Frame *currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor, frameCounter, sensor.getTimeStamp());
+
+		if (!initialized)
+		{
+			if (!hasReferenceFrame)
+			{
+				cout << "Setting frame" << endl;
+				// create initializer and set first frame
+				initialFrame = currentFrame;
+				initialFrame->setPose(Matrix4f::Identity());
+				initializer->setRefFrame(initialFrame);
+				hasReferenceFrame = true;
+				frameCounter = 0;
+			}
+			else
+			{
+				std::vector<cv::DMatch> matches = featureProcessor.matchFeatures(initialFrame, currentFrame);
+
+				if (matches.size() > 100)
+				{
+					cout << "Initializing" << endl;
+					initialized = initializer->initialize(currentFrame, matches);
+				}
+
+				if (!initialized)
+				{
+					cout << "Resetting Initializer" << endl;
+					delete initialFrame;
+					hasReferenceFrame = false;
+					frameCounter = -1;
+				}
+				else
+				{
+					SimpleMesh initMesh = SimpleMesh(facesType);
+					initMesh.createMesh(map);
+					initMesh.writeMesh(std::string("mesh_init.off"));
+				}
+				lastLastPose = initialFrame->getPose();
+			}
+			lastFrame = currentFrame;
+			continue;
+		}
+
+		// Match features
+		std::vector<DMatch> matches = featureProcessor.matchFeatures(lastFrame, currentFrame);
+
+		// Iterate through all matches to find existing 3D points and add references to new frame
+		for (auto &match : matches)
+		{
+			MapPoint *mapPoint = lastFrame->getMapPoint(match.queryIdx);
+			if (mapPoint && !lastFrame->isOutlier(match.queryIdx))
+			{
+				// Keypoint was already matched in previous frame, so 3D position exists
+				float descDist = norm(currentFrame->getDescriptor(match.trainIdx), mapPoint->getDescriptor(), NORM_L2);
+
+				if (descDist < 0.2)
+				{
+					// Add frame as reference to mapPoint
+					mapPoint->addObservation(currentFrame, match.trainIdx);
+					// Add mapPoint as reference to frame
+					currentFrame->addAssociatedMapPoint(match.trainIdx, mapPoint);
+				}
+			}
+		}
+
+		// Estimate pose of currentFrame
+		sfmHelper->estimatePose(currentFrame,lastFrame,&matches,map);
+
 		if (i % 1 == 0)
 		{
-			frameCounter++;
-			cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
-
-			if (DISPLAY_COLOR)
-			{
-				cv::namedWindow("Color Image", cv::WindowFlags::WINDOW_AUTOSIZE);
-				if (!colorImg.data)
-				{
-					printf("No color image data \n");
-				}
-				else
-				{
-					cv::Mat convImg;
-					cv::cvtColor(colorImg, convImg, cv::COLOR_BGRA2RGBA);
-					cv::imshow("Color Image", convImg);
-				}
-				cv::waitKey();
-			}
-
-			cv::Mat depthImg = cv::Mat(sensor.getDepthImageHeight(), sensor.getDepthImageWidth(), CV_32FC1, sensor.getDepth());
-
-			if (DISPLAY_DEPTH)
-			{
-				cv::namedWindow("Depth Image", cv::WindowFlags::WINDOW_AUTOSIZE);
-				if (!depthImg.data)
-				{
-					printf("No depth image data \n");
-				}
-				else
-				{
-					cv::Mat convImg;
-					depthImg.convertTo(convImg, CV_8UC1);
-					convImg *= 10.0;
-					cv::imshow("Depth Image", convImg);
-				}
-				cv::waitKey();
-			}
-			Frame *currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor, frameCounter, sensor.getTimeStamp());
-
-			if (!initialized)
-			{
-				if (!hasReferenceFrame)
-				{
-					cout << "Setting frame" << endl;
-					// create initializer and set first frame
-					initialFrame = currentFrame;
-					initialFrame->setPose(Matrix4f::Identity());
-					initializer->setRefFrame(initialFrame);
-					hasReferenceFrame = true;
-					frameCounter = 0;
-				}
-				else
-				{
-					std::vector<cv::DMatch> matches = featureProcessor.matchFeatures(initialFrame, currentFrame);
-
-					if (matches.size() > 100)
-					{
-						cout << "Initializing" << endl;
-						initialized = initializer->initialize(currentFrame, matches);
-					}
-
-					if (!initialized)
-					{
-						cout << "Resetting Initializer" << endl;
-						delete initialFrame;
-						hasReferenceFrame = false;
-						frameCounter = -1;
-					}
-					else
-					{
-						SimpleMesh initMesh = SimpleMesh(facesType);
-						initMesh.createMesh(map);
-						initMesh.writeMesh(std::string("mesh_init.off"));
-					}
-					lastLastPose = initialFrame->getPose();
-				}
-				lastFrame = currentFrame;
-				continue;
-			}
-
-			// Match features
-			std::vector<DMatch> matches = featureProcessor.matchFeatures(lastFrame, currentFrame);
-
-			// Iterate through all matches to find existing 3D points and add references to new frame
-			for (auto &match : matches)
-			{
-				MapPoint *mapPoint = lastFrame->getMapPoint(match.queryIdx);
-				if (mapPoint && !lastFrame->isOutlier(match.queryIdx))
-				{
-					// Keypoint was already matched in previous frame, so 3D position exists
-					float descDist = norm(currentFrame->getDescriptor(match.trainIdx), mapPoint->getDescriptor(), NORM_L2);
-
-					if (descDist < 0.2)
-					{
-						// Add frame as reference to mapPoint
-						mapPoint->addObservation(currentFrame, match.trainIdx);
-						// Add mapPoint as reference to frame
-						currentFrame->addAssociatedMapPoint(match.trainIdx, mapPoint);
-					}
-				}
-			}
-
-			// Estimate pose of currentFrame
-			sfmHelper->estimatePose(currentFrame,lastFrame,&matches,map);
-
 			sfmHelper->cullRecentMapPoints(currentFrame, map);
 
 			// After we set the pose for the new camera, we can triangulate points that were not recorded yet
@@ -194,16 +195,18 @@ void BundleAdjustment::run()
 				optimizer->setNbOfMaxItPerBA(10);
 				optimizer->optimizeCamerasAndMapPoints(map, true);
 			}
-
-			lastLastPose = lastFrame->getPose();
-			lastFrame = currentFrame;
 		}
+
+		lastLastPose = lastFrame->getPose();
+		lastFrame = currentFrame;
 	}
 
 	cout << "PoseFrame0 \n"
 		 << map->getKeyFrames()[0]->getPose() << endl;
 
 	// after processing each frame call the GlobalBAOptimizer
+	optimizer->setNbOfIterations(3);
+	optimizer->setNbOfMaxItPerBA(100);
 	optimizer->optimizeCamerasAndMapPoints(map, true);
 
 	// print out and calculate difference between all relative poses

@@ -435,3 +435,13 @@ void Frame::erase()
 	m_covisibilityWeights.clear();
 	m_mapPoints.clear();
 }
+
+void Frame::setKeyFrame()
+{
+	m_isKeyFrame = true;
+}
+
+bool Frame::isKeyFrame()
+{
+	return m_isKeyFrame;
+}

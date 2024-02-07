@@ -48,20 +48,20 @@ int main(int argc, char *argv[])
 {
 	// Default values
 	InitType initType = Standard;
-	EstimationType estimation = PNP;
-	FacesType facesType = GreedyProjectionTriangulation;
+	EstimationType estimation = BA;
+	FacesType facesType = None;
 	std::string customDatasetPath;
 	bool customPathProvided = false;
 	DatasetName selectedDataset = FreiburgXYZ;
 	std::string datasetPath = datasetNameMap.find("FreiburgXYZ")->second.second;
 	std::string outputPath = "./";
 	bool localBA = false;
-	int processedFrames = 10; // Default number of frames
+	int processedFrames = 100; // Default number of frames
 	bool computeReconstructionError = false;
 	std::string reconstructionErrorDatasetPath;
 	FeatureType featureType = FeatureType::SURF;
 	bool trajectory = false;
-	bool displayPointCloud = false;
+	bool displayPointCloud = true;
 	bool cullFrames = false;
 
 	// Parse command-line arguments

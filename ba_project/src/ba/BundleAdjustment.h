@@ -1,11 +1,13 @@
 #pragma once
 
+#define _HAS_STD_BYTE 0
 #include "FeatureProcessor.h"
 #include "../model/SceneMap.h"
 #include "Initializer.h"
 #include "Optimizer.h"
 #include "SfMHelper.h"
 #include "../visualization/SimpleMesh.h"
+#include "../visualization/Visualizer.h"
 #include <iostream>
 #include <fstream>
 #include <opencv2/opencv.hpp>

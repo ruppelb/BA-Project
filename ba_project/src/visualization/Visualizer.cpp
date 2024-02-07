@@ -73,32 +73,34 @@ void Visualizer::onRender()
 			// add mappoints
 			for (int idx = 0; idx < map_points.size(); ++idx)
 			{
-				Vector3f position = map_points[idx]->getPosition();
-				Vector3f viewNormal = map_points[idx]->getViewingDirection() * -1.;
-				// go through map of all observing frames for the map point and check if they are outliers
-				bool isOutlier = false;
-				for (auto& pair : (map_points[idx]->getObservingKeyframes())) {
-					Frame* frame = pair.first;
-					size_t indexInFrame = pair.second;
-					if (frame->isOutlier(indexInFrame))
-					{
-						isOutlier = true;
-						break;
+				if (map_points[idx]) {
+					Vector3f position = map_points[idx]->getPosition();
+					Vector3f viewNormal = map_points[idx]->getViewingDirection() * -1.;
+					// go through map of all observing frames for the map point and check if they are outliers
+					bool isOutlier = false;
+					for (auto& pair : (map_points[idx]->getObservingKeyframes())) {
+						Frame* frame = pair.first;
+						size_t indexInFrame = pair.second;
+						if (frame->isOutlier(indexInFrame))
+						{
+							isOutlier = true;
+							break;
+						}
 					}
-				}
 
-				// check if outlier and positions for x, y, z smaller than 1
-				if (!isOutlier)
-				{
-					// get color from reference frame
-					Vector4uc color = map_points[idx]->getReferenceColor();
+					// check if outlier and positions for x, y, z smaller than 1
+					if (!isOutlier)
+					{
+						// get color from reference frame
+						Vector4uc color = map_points[idx]->getReferenceColor();
 
-					inlierCloud->push_back(pcl::PointXYZRGB(position.x(), position.y(), position.z(), color.x(), color.y(), color.z()));
-					inlierNormalCloud->push_back(pcl::Normal(viewNormal.x(), viewNormal.y(), viewNormal.z()));
-				}
-				else
-				{
-					outlierCloud->push_back(pcl::PointXYZ(position.x(), position.y(), position.z()));
+						inlierCloud->push_back(pcl::PointXYZRGB(position.x(), position.y(), position.z(), color.x(), color.y(), color.z()));
+						inlierNormalCloud->push_back(pcl::Normal(viewNormal.x(), viewNormal.y(), viewNormal.z()));
+					}
+					else
+					{
+						outlierCloud->push_back(pcl::PointXYZ(position.x(), position.y(), position.z()));
+					}
 				}
 			}
 

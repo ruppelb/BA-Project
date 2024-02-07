@@ -447,12 +447,6 @@ void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *
                             if (neighborMP->fuse(frameMP))
                             {
                                 map->eraseMapPoint(neighborMP);
-                                auto it = std::find(m_recentlyAddedPoints.begin(), m_recentlyAddedPoints.end(), neighborMP);
-                                if (it != m_recentlyAddedPoints.end())
-                                {
-                                    m_recentlyAddedPoints.erase(it);
-                                }
-                                delete neighborMP;
                             }
                         }
                         else
@@ -460,12 +454,6 @@ void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *
                             if (frameMP->fuse(neighborMP))
                             {
                                 map->eraseMapPoint(frameMP);
-                                auto it = std::find(m_recentlyAddedPoints.begin(), m_recentlyAddedPoints.end(), frameMP);
-                                if (it != m_recentlyAddedPoints.end())
-                                {
-                                    m_recentlyAddedPoints.erase(it);
-                                }
-                                delete frameMP;
                             }
                         }
 
@@ -487,9 +475,7 @@ void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *
     cout << "#Transferred to frame: " << transferredToFrame << endl;
     cout << "#Transferred to neighbor: " << transferredToNeighbor << endl;
 
-    std::cout << "Before Covisibility" << std::endl;
     frame->updateCovisibilityGraph();
-    std::cout << "After Covisibility" << std::endl;
 }
 
 bool SfMHelper::recoverPose(Frame *frame1, Frame *frame2, std::vector<DMatch> *matches, Matrix4f &pose)
@@ -984,7 +970,6 @@ void SfMHelper::cullRecentMapPoints(Frame *currentFrame, SceneMap *map)
         {
             mapPoint->erase();
             map->eraseMapPoint(mapPoint);
-            delete mapPoint;
             continue;
         }
         else if ((currentFrame->getID() - mapPoint->getReferenceFrame()->getID()) >= 3)

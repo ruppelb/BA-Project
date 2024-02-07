@@ -1,5 +1,4 @@
 #include "BundleAdjustment.h"
-#include "../visualization/Visualizer.h"
 
 using namespace std;
 using namespace cv;

@@ -325,7 +325,7 @@ void Frame::updateCovisibilityGraph()
 
 	// for sorting
 	vector<pair<int, Frame *>> inv;
-	std::map<Frame *, int> sortedCovisibilityWeights;
+	std::map<Frame *, int> filteredCovisibilityWeights;
 	for (auto it = covisibilityWeights.begin(); it != covisibilityWeights.end(); it++)
 	{
 		if (it->second > maxConnections)
@@ -341,7 +341,7 @@ void Frame::updateCovisibilityGraph()
 			// add edge
 			it->first->addCovisibilityFrame(this, it->second);
 
-			sortedCovisibilityWeights.insert(pair<Frame *, int>(it->first, it->second));
+			filteredCovisibilityWeights.insert(pair<Frame *, int>(it->first, it->second));
 		}
 	}
 
@@ -350,7 +350,7 @@ void Frame::updateCovisibilityGraph()
 	{
 		inv.push_back(make_pair(maxConnections, maxFrame));
 		maxFrame->addCovisibilityFrame(this, maxConnections);
-		sortedCovisibilityWeights.insert(pair<Frame *, int>(maxFrame, maxConnections));
+		filteredCovisibilityWeights.insert(pair<Frame *, int>(maxFrame, maxConnections));
 	}
 
 	// compute sorted list for best covisibility frames
@@ -365,7 +365,7 @@ void Frame::updateCovisibilityGraph()
 	{
 		std::lock_guard<std::mutex> lock(m_frameMutex);
 		// update current graph with new one
-		m_covisibilityWeights = sortedCovisibilityWeights;
+		m_covisibilityWeights = filteredCovisibilityWeights;
 		m_orderedCovisibilityFrames = vector<Frame *>(sortedFrames.begin(), sortedFrames.end());
 	}
 }

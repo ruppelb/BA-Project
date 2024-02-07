@@ -1,6 +1,42 @@
 
 #include "ReconstructionError.h"
 
+#include <pcl/common/centroid.h>
+#include <pcl/common/common.h>  
+
+
+void ReconstructionError::zeroCenterPointCloud(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud) {
+    Eigen::Vector4f centroid;
+    pcl::compute3DCentroid(*cloud, centroid);
+    for (auto &point : *cloud) {
+        point.x -= centroid[0];
+        point.y -= centroid[1];
+        point.z -= centroid[2];
+    }
+}
+
+float ReconstructionError::computeUniformScaleFactor(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud1, pcl::PointCloud<pcl::PointXYZ>::Ptr cloud2) {
+    pcl::PointXYZ minPt1, maxPt1, minPt2, maxPt2;
+    pcl::getMinMax3D(*cloud1, minPt1, maxPt1);
+    pcl::getMinMax3D(*cloud2, minPt2, maxPt2);
+
+    // Dimensions of bounding boxes
+    float maxDimension1 = std::max({maxPt1.x - minPt1.x, maxPt1.y - minPt1.y, maxPt1.z - minPt1.z});
+    float maxDimension2 = std::max({maxPt2.x - minPt2.x, maxPt2.y - minPt2.y, maxPt2.z - minPt2.z});
+
+    // Uniform scale factor
+    return maxDimension2 / maxDimension1;
+}
+
+
+void ReconstructionError::scalePointCloud(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud, float scale) {
+    for (auto &point : *cloud) {
+        point.x *= scale;
+        point.y *= scale;
+        point.z *= scale;
+    }
+}
+
 double ReconstructionError::computeSelfReconstructionError(SceneMap *estimation)
 {
 
@@ -54,6 +90,12 @@ double ReconstructionError::computeReconstructionError(SceneMap *estimation, Sce
 
 double ReconstructionError::computeReconstructionErrorPCL(pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudEstimation, pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudTarget)
 {
+
+    zeroCenterPointCloud(pclCloudEstimation);
+    zeroCenterPointCloud(pclCloudTarget);
+
+    float scaleFactor = computeUniformScaleFactor(pclCloudEstimation, pclCloudTarget);
+    scalePointCloud(pclCloudEstimation, scaleFactor); 
 
     // Align the two point clouds
     pcl::IterativeClosestPoint<pcl::PointXYZ, pcl::PointXYZ> icp;

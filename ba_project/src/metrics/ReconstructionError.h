@@ -27,4 +27,9 @@ public:
     double computeReconstructionError(SceneMap *estimation, std::string gtMeshPath);
 
     double computeSelfReconstructionError(SceneMap *estimation);
+
+private:
+    void zeroCenterPointCloud(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud);
+    void scalePointCloud(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud, float scale);
+float computeUniformScaleFactor(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud1, pcl::PointCloud<pcl::PointXYZ>::Ptr cloud2);
 };

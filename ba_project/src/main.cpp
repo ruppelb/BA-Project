@@ -13,7 +13,7 @@ using namespace cv;
 
 // Define default values for your options
 const std::map<std::string, InitType> initTypeMap = {{"standard", Standard}, {"gtdepth", GTDepth}};
-const std::map<std::string, EstimationType> estimationTypeMap = {{"pnp", PNP}, {"ba", BA}};
+const std::map<std::string, EstimationType> estimationTypeMap = { {"pnp", PNP}, {"ba", BA}, {"2d2d", EssentialOrHomography} };
 const std::map<std::string, FacesType> facesTypeMap = {{"poisson", Poisson}, {"greedy", GreedyProjectionTriangulation}, {"none", None}};
 const std::map<std::string, std::pair<DatasetName, std::string>> datasetNameMap = {
 	{"FreiburgXYZ", {FreiburgXYZ, "../../data/rgbd_dataset_freiburg1_xyz/"}},
@@ -30,7 +30,7 @@ void printHelp()
 	std::cout << "Options:\n";
 	std::cout << "  --help ------------------------------------------------ Print this help message\n";
 	std::cout << "  --init-type [standard|gtdepth] ------------------------ Set the initialization type\n";
-	std::cout << "  --estimation [pnp|ba] --------------------------------- Set the frame to frame estimation type\n";
+	std::cout << "  --estimation [pnp|ba|2d2d] ---------------------------- Set the frame to frame estimation type\n";
 	std::cout << "  --faces-type [poisson|greedy|none] -------------------- Set the faces type\n";
 	std::cout << "  --dataset-path [path] --------------------------------- Set a custom dataset path (overrides standard path)\n";
 	std::cout << "  --dataset-name [FreiburgXYZ|FreiburgTeddy|ReplicaRoom]  Set the dataset name which selects the predefined path\n";

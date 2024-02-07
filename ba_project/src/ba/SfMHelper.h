@@ -12,7 +12,8 @@
 enum EstimationType
 {
     PNP,
-    BA
+    BA,
+    EssentialOrHomography
 };
 
 class SfMHelper
@@ -21,7 +22,7 @@ public:
     SfMHelper(EstimationType m_estimation = EstimationType::PNP) : estimation(m_estimation) {}
 
     // Function to estimate the pose of the current frame, given the estimation type
-    void estimatePose(Frame *frame);
+    void estimatePose(Frame *frame, Frame* lastFrame, std::vector<cv::DMatch>* matches, SceneMap* map);
 
     // Estimate a pose based on 2D-2D correspondences
     bool recoverPose(Frame *frame1, Frame *frame2, std::vector<cv::DMatch> *matches, Matrix4f &pose);

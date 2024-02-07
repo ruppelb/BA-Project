@@ -143,11 +143,8 @@ void BundleAdjustment::run()
 				}
 			}
 
-			// Set initial pose based on constant speed assumption
-			currentFrame->setPose(sfmHelper->getPoseFromConstantSpeed(map));
-
 			// Estimate pose of currentFrame
-			sfmHelper->estimatePose(currentFrame);
+			sfmHelper->estimatePose(currentFrame,lastFrame,&matches,map);
 
 			sfmHelper->cullRecentMapPoints(currentFrame, map);
 

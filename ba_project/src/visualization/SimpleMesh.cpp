@@ -43,10 +43,12 @@ void SimpleMesh::createMesh(SceneMap *map)
 	cout << "#Outlier: " << countOutlier << endl;
 	cout << "#Inlier: " << map_size - countOutlier << endl;
 
+	/*
 	// filter out largest values
 	std::vector<float> dist_sorted(distances);
 	std::sort(dist_sorted.begin(), dist_sorted.end());
 	float max_dist = dist_sorted[std::floor(dist_sorted.size() * 0.95)];
+	*/
 
 	// for computing bounding volume
 	float x_max = FLT_MIN;
@@ -59,8 +61,8 @@ void SimpleMesh::createMesh(SceneMap *map)
 	for (int i = 0; i < inlier.size(); i++)
 	{
 		Vertex v = inlier[i];
-		if (distances[i] <= max_dist)
-		{
+		//if (distances[i] <= max_dist)
+		//{
 			m_vertices.push_back(v);
 
 			if (v.position.x() < x_min)
@@ -87,7 +89,7 @@ void SimpleMesh::createMesh(SceneMap *map)
 			{
 				z_max = v.position.z();
 			}
-		}
+		//}
 	}
 
 	std::cout << "After filtering: " << m_vertices.size() << endl;

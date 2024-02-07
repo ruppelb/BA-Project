@@ -92,12 +92,15 @@ void SfMHelper::estimatePoseUsingBA(Frame *frame)
          << frame->getPose() << endl;
 }
 
-void SfMHelper::estimatePose(Frame *frame)
+void SfMHelper::estimatePose(Frame *frame, Frame* lastFrame, std::vector<cv::DMatch>* matches, SceneMap* map)
 {
     switch (estimation)
     {
     case PNP:
     {
+        // Set initial pose based on constant speed assumption
+        frame->setPose(getPoseFromConstantSpeed(map));
+
         // convert data to opencv
         std::vector<cv::Point3f> objectPoints;
         std::vector<cv::Point2f> imagePoints;
@@ -125,11 +128,31 @@ void SfMHelper::estimatePose(Frame *frame)
         cv::Mat cvintrinsics;
         cv::eigen2cv(frame->getIntrinsics(), cvintrinsics);
         frame->setPose(estimatePoseUsingPnP(frame, pnp_to_frame_points, objectPoints, imagePoints, cvintrinsics));
+        break;
     }
     break;
     case BA:
+    {
+        // Set initial pose based on constant speed assumption
+        frame->setPose(getPoseFromConstantSpeed(map));
+
         estimatePoseUsingBA(frame);
         break;
+    }
+    case EssentialOrHomography:
+    {
+        Matrix4f pose = Matrix4f::Identity();
+        if (recoverPose(lastFrame, frame, matches, pose)) {
+            frame->setPose(lastFrame->getPose() * pose);
+        }
+        else {
+            //For now just use constant speed in case it fails
+            cout << "Recover Pose failed!" << endl;
+            frame->setPose(getPoseFromConstantSpeed(map));
+        }
+        
+        break;
+    }
     default:
         break;
     }

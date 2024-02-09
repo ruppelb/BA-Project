@@ -28,8 +28,13 @@ public:
 
     double computeSelfReconstructionError(SceneMap *estimation);
 
+    double computeErrorFromPLYFiles(const std::string &plyFile1, const std::string &plyFile2);
+
 private:
     void zeroCenterPointCloud(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud);
     void scalePointCloud(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud, float scale);
-float computeUniformScaleFactor(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud1, pcl::PointCloud<pcl::PointXYZ>::Ptr cloud2);
+    float computeUniformScaleFactor(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud1, pcl::PointCloud<pcl::PointXYZ>::Ptr cloud2);
+    float computePercentileDimension(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud, float percentile);
+    float nthPercentile(std::vector<float>& data, float nth);
+    Eigen::Matrix4f createSwapMatrix();
 };

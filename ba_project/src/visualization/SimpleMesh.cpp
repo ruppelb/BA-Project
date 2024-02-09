@@ -1,5 +1,10 @@
 #include "SimpleMesh.h"
 
+#include <pcl/io/ply_io.h>
+#include <pcl/point_cloud.h>
+#include <pcl/point_types.h>
+
+
 void SimpleMesh::createMesh(SceneMap *map)
 {
 	vector<MapPoint *> map_points = map->getMapPoints();
@@ -117,6 +122,25 @@ void SimpleMesh::createMesh(SceneMap *map)
 	{
 		m_vertices[i].position = (normalizeMat * m_vertices[i].position).hnormalized().homogeneous();
 	}
+
+	// write ply file with m_vertices 
+	pcl::PointCloud<pcl::PointXYZRGB>::Ptr coloredCloud(new pcl::PointCloud<pcl::PointXYZRGB>);
+
+	// iterate thorugh all vertices and add to pcl cloud 
+	for (int i = 0; i < m_vertices.size(); i++)
+	{
+		Vertex v = m_vertices[i];
+		pcl::PointXYZRGB point;
+		point.x = v.position.x();
+		point.y = v.position.y();
+		point.z = v.position.z();
+		point.r = v.color.x();
+		point.g = v.color.y();
+		point.b = v.color.z();
+		coloredCloud->push_back(point);
+	}
+
+	pcl::io::savePLYFile("output_mesh.ply", *coloredCloud);
 
 	if (facesType == FacesType::GreedyProjectionTriangulation)
 	{

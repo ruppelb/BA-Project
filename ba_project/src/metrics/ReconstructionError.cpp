@@ -2,35 +2,36 @@
 #include "ReconstructionError.h"
 
 #include <pcl/common/centroid.h>
-#include <pcl/common/common.h>  
+#include <pcl/common/common.h>
+#include <Eigen/Geometry>
+#include <pcl/common/transforms.h>
 
-
-void ReconstructionError::zeroCenterPointCloud(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud) {
+void ReconstructionError::zeroCenterPointCloud(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud)
+{
     Eigen::Vector4f centroid;
     pcl::compute3DCentroid(*cloud, centroid);
-    for (auto &point : *cloud) {
+    for (auto &point : *cloud)
+    {
         point.x -= centroid[0];
         point.y -= centroid[1];
         point.z -= centroid[2];
     }
 }
 
-float ReconstructionError::computeUniformScaleFactor(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud1, pcl::PointCloud<pcl::PointXYZ>::Ptr cloud2) {
-    pcl::PointXYZ minPt1, maxPt1, minPt2, maxPt2;
-    pcl::getMinMax3D(*cloud1, minPt1, maxPt1);
-    pcl::getMinMax3D(*cloud2, minPt2, maxPt2);
+float ReconstructionError::computeUniformScaleFactor(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud1, pcl::PointCloud<pcl::PointXYZ>::Ptr cloud2)
+{
 
-    // Dimensions of bounding boxes
-    float maxDimension1 = std::max({maxPt1.x - minPt1.x, maxPt1.y - minPt1.y, maxPt1.z - minPt1.z});
-    float maxDimension2 = std::max({maxPt2.x - minPt2.x, maxPt2.y - minPt2.y, maxPt2.z - minPt2.z});
+    float dimension1 = computePercentileDimension(cloud1, 1.0f);
+    float dimension2 = computePercentileDimension(cloud2, 0.5f);
 
     // Uniform scale factor
-    return maxDimension2 / maxDimension1;
+    return dimension2 / dimension1;
 }
 
-
-void ReconstructionError::scalePointCloud(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud, float scale) {
-    for (auto &point : *cloud) {
+void ReconstructionError::scalePointCloud(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud, float scale)
+{
+    for (auto &point : *cloud)
+    {
         point.x *= scale;
         point.y *= scale;
         point.z *= scale;
@@ -90,16 +91,22 @@ double ReconstructionError::computeReconstructionError(SceneMap *estimation, Sce
 
 double ReconstructionError::computeReconstructionErrorPCL(pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudEstimation, pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudTarget)
 {
+    Eigen::Matrix4f swapMatrix = createSwapMatrix();
 
-    zeroCenterPointCloud(pclCloudEstimation);
+    // Transform the point clouds
+    pcl::PointCloud<pcl::PointXYZ>::Ptr transformedEstimation(new pcl::PointCloud<pcl::PointXYZ>());
+    pcl::transformPointCloud(*pclCloudEstimation, *transformedEstimation, swapMatrix);
+
+    // Now proceed with zero-centering and scaling as before
+    zeroCenterPointCloud(transformedEstimation);
     zeroCenterPointCloud(pclCloudTarget);
 
-    float scaleFactor = computeUniformScaleFactor(pclCloudEstimation, pclCloudTarget);
-    scalePointCloud(pclCloudEstimation, scaleFactor); 
+    float scaleFactor = computeUniformScaleFactor(transformedEstimation, pclCloudTarget);
+    scalePointCloud(transformedEstimation, scaleFactor);
 
-    // Align the two point clouds
+    // Proceed with ICP as before, using the transformed point clouds
     pcl::IterativeClosestPoint<pcl::PointXYZ, pcl::PointXYZ> icp;
-    icp.setInputSource(pclCloudEstimation);
+    icp.setInputSource(transformedEstimation);
     icp.setInputTarget(pclCloudTarget);
     pcl::PointCloud<pcl::PointXYZ> Final;
     icp.align(Final);
@@ -150,4 +157,73 @@ double ReconstructionError::computeReconstructionErrorPCL(pcl::PointCloud<pcl::P
     std::cout << icp.getFinalTransformation() << std::endl;
 
     return score;
+}
+
+double ReconstructionError::computeErrorFromPLYFiles(const std::string &plyFile1, const std::string &plyFile2)
+{
+    pcl::PointCloud<pcl::PointXYZ>::Ptr cloud1(new pcl::PointCloud<pcl::PointXYZ>());
+    pcl::PointCloud<pcl::PointXYZ>::Ptr cloud2(new pcl::PointCloud<pcl::PointXYZ>());
+
+    pcl::PLYReader Reader;
+    if (Reader.read(plyFile1, *cloud1) == -1)
+    {
+        std::cerr << "PLY file could not be read: " << plyFile1 << std::endl;
+        return std::numeric_limits<float>::max();
+    }
+    if (Reader.read(plyFile2, *cloud2) == -1)
+    {
+        std::cerr << "PLY file could not be read: " << plyFile2 << std::endl;
+        return std::numeric_limits<float>::max();
+    }
+
+    return computeReconstructionErrorPCL(cloud1, cloud2);
+}
+
+float ReconstructionError::nthPercentile(std::vector<float> &data, float nth)
+{
+    if (data.empty())
+        return 0.0f;
+
+    size_t n = static_cast<size_t>(nth / 100.0 * data.size());
+    std::nth_element(data.begin(), data.begin() + n, data.end());
+    return data[n];
+}
+
+float ReconstructionError::computePercentileDimension(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud, float percentile)
+{
+    std::vector<float> xValues, yValues, zValues;
+    for (const auto &point : *cloud)
+    {
+        xValues.push_back(point.x);
+        yValues.push_back(point.y);
+        zValues.push_back(point.z);
+    }
+
+    float x5 = nthPercentile(xValues, percentile);
+    float x95 = nthPercentile(xValues, 100-percentile);
+    float y5 = nthPercentile(yValues, percentile);
+    float y95 = nthPercentile(yValues, 100-percentile);
+    float z5 = nthPercentile(zValues, percentile);
+    float z95 = nthPercentile(zValues, 100-percentile);
+
+    float width = x95 - x5;
+    float height = y95 - y5;
+    float depth = z95 - z5;
+
+    return std::max({width, height, depth});
+}
+
+Eigen::Matrix4f ReconstructionError::createSwapMatrix()
+{
+    Eigen::Matrix4f swapMatrix = Eigen::Matrix4f::Identity();
+
+    // Swap the dimensions: x -> y, y -> z, z -> x
+    swapMatrix(0, 0) = 0;
+    swapMatrix(0, 2) = 1;
+    swapMatrix(1, 0) = 1;
+    swapMatrix(1, 1) = 0;
+    swapMatrix(2, 1) = 1;
+    swapMatrix(2, 2) = 0;
+
+    return swapMatrix;
 }

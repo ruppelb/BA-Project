@@ -46,23 +46,30 @@ void printHelp()
 
 int main(int argc, char *argv[])
 {
+
+	/*ReconstructionError reconError = ReconstructionError(); 
+	//calculating the reconstruction given two meshes 
+	double errorValue = reconError.computeErrorFromPLYFiles("../../data/replica_final_culled.ply", "../../data/Replica/room0_mesh.ply");
+	return 0; */
+
+
 	// Default values
 	InitType initType = Standard;
 	EstimationType estimation = BA;
 	FacesType facesType = None;
 	std::string customDatasetPath;
 	bool customPathProvided = false;
-	DatasetName selectedDataset = ReplicaRoom;
-	std::string datasetPath = datasetNameMap.find("ReplicaRoom")->second.second;
+	DatasetName selectedDataset = FreiburgXYZ;
+	std::string datasetPath = datasetNameMap.find("FreiburgXYZ")->second.second;
 	std::string outputPath = "./";
 	bool localBA = false;
 	int processedFrames = 2000; // Default number of frames
-	bool computeReconstructionError = true;
+	bool computeReconstructionError = false;
 	std::string reconstructionErrorDatasetPath;
 	FeatureType featureType = FeatureType::SURF;
-	bool trajectory = true;
-	bool displayPointCloud = true;
-	bool cullFrames = true;
+	bool trajectory = false;
+	bool displayPointCloud = false;
+	bool cullFrames = false;
 
 	// Parse command-line arguments
 	for (int i = 1; i < argc; ++i)
@@ -138,7 +145,7 @@ int main(int argc, char *argv[])
 		}
 		else if (arg == "--local-ba")
 		{
-			localBA = true;
+			localBA = !localBA;
 		}
 		else if (arg == "--frames" && i + 1 < argc)
 		{
@@ -146,7 +153,7 @@ int main(int argc, char *argv[])
 		}
 		else if (arg == "--reconstruction-error")
 		{
-			computeReconstructionError = true;
+			computeReconstructionError = !computeReconstructionError;
  		}
 		else if (arg == "--feature-type" && i + 1 < argc)
 		{
@@ -163,15 +170,15 @@ int main(int argc, char *argv[])
 		}
 		else if (arg == "--trajectory")
 		{
-			trajectory = true;
+			trajectory = !trajectory;
 		}
 		else if (arg == "--display-pointcloud")
 		{
-			displayPointCloud = true;
+			displayPointCloud = !displayPointCloud;
 		}
 		else if (arg == "--cull-frames")
 		{
-			cullFrames = true;
+			cullFrames = !cullFrames;
 		}
 		else
 		{

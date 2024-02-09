@@ -16,7 +16,7 @@ bool FeatureProcessor::init(FeatureType type, bool drawMatches, bool drawFeature
 	if (type == SURF)
 	{
 		// init surf detector
-		int minHessian = 100;
+		int minHessian = 300;
 		m_surfDetector = cv::xfeatures2d::SURF::create(minHessian, 8);
 	}
 
@@ -30,10 +30,10 @@ void FeatureProcessor::preprocessFrame(Frame *frame)
 	cvtColor(frame->getColor(), cvt, cv::COLOR_BGRA2RGB);
 
 	// subtract mean intenstity
-	cv::Scalar meanIntensity = cv::mean(cvt);
+	//cv::Scalar meanIntensity = cv::mean(cvt);
 	// meanIntensity[3] = 0; //discard alpha
-
-	frame->setColor(cvt - meanIntensity);
+	// - meanIntensity
+	frame->setColor(cvt);
 }
 
 vector<cv::DMatch> FeatureProcessor::matchFeatures(Frame *frame1, Frame *frame2, float ratioThresh)

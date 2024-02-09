@@ -198,7 +198,7 @@ class GlobalBAOptimizer : public BAOptimizer
 public:
     GlobalBAOptimizer() {}
 
-    void optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool eraseOutliers);
+    void optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool eraseOutliers, int currentFrameID);
 
 private:
     void prepareConstraints(const std::vector<Frame *> &frames, const std::vector<MapPoint *> &points,
@@ -213,7 +213,7 @@ class GlobalBAOptimizerAngles : public BAOptimizer
 public:
     GlobalBAOptimizerAngles() {}
 
-    void optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool eraseOutliers);
+    void optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool eraseOutliers, int currentFrameID);
 
 private:
     void prepareConstraints(const std::vector<Frame *> &frames, const std::vector<MapPoint *> &points,

@@ -60,9 +60,9 @@ int main(int argc, char *argv[])
 	bool computeReconstructionError = true;
 	std::string reconstructionErrorDatasetPath;
 	FeatureType featureType = FeatureType::SURF;
-	bool trajectory = false;
-	bool displayPointCloud = false;
-	bool cullFrames = false;
+	bool trajectory = true;
+	bool displayPointCloud = true;
+	bool cullFrames = true;
 
 	// Parse command-line arguments
 	for (int i = 1; i < argc; ++i)

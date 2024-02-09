@@ -40,7 +40,7 @@ private:
     bool cullFrames;
 
     // Run local bundle adjustment by selecting keyframes and only optimizing the selected keyframes
-    void runLocalBA();
+    void runLocalBA(int currentFrameID);
 
 public:
     BundleAdjustment(FeatureType featureType, InitType initType, EstimationType estimation, FacesType facesType, std::string datasetPath, DatasetName datasetName, std::string outputPath, bool localBA, int processedFrames, bool trajectory, bool displayPointCloud, bool cullFrames) : featureType(featureType), initType(initType), estimation(estimation), facesType(facesType), datasetPath(datasetPath), datasetName(datasetName), outputPath(outputPath), localBA(localBA), processedFrames(processedFrames), trajectory(trajectory), displayPointCloud(displayPointCloud), cullFrames(cullFrames)

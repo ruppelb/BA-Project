@@ -187,13 +187,13 @@ void BundleAdjustment::run()
 
 			if (localBA && map->getKeyFrameCount() > 10)
 			{
-				runLocalBA();
+				runLocalBA(frameCounter);
 			}
 			else if (!localBA)
 			{
 				optimizer->setNbOfIterations(1);
 				optimizer->setNbOfMaxItPerBA(10);
-				optimizer->optimizeCamerasAndMapPoints(map, true);
+				optimizer->optimizeCamerasAndMapPoints(map, true,frameCounter);
 			}
 		}
 
@@ -207,7 +207,7 @@ void BundleAdjustment::run()
 	// after processing each frame call the GlobalBAOptimizer
 	optimizer->setNbOfIterations(3);
 	optimizer->setNbOfMaxItPerBA(100);
-	optimizer->optimizeCamerasAndMapPoints(map, true);
+	optimizer->optimizeCamerasAndMapPoints(map, true, frameCounter);
 
 	// print out and calculate difference between all relative poses
 	for (int i = 1; i < map->getKeyFrameCount(); i++)
@@ -255,7 +255,7 @@ void BundleAdjustment::run()
 	cv::destroyAllWindows();
 }
 
-void BundleAdjustment::runLocalBA()
+void BundleAdjustment::runLocalBA(int currentFrameID)
 {
 	// create a scenemap with only the last 10 frames
 	SceneMap *localMap = new SceneMap();
@@ -286,7 +286,7 @@ void BundleAdjustment::runLocalBA()
 	optimizer->setNbOfIterations(1);
 	optimizer->setNbOfMaxItPerBA(10);
 	// optimize the local map
-	optimizer->optimizeCamerasAndMapPoints(localMap, true);
+	optimizer->optimizeCamerasAndMapPoints(localMap, true, currentFrameID);
 
 	delete localMap;
 }

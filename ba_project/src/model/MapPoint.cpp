@@ -93,6 +93,11 @@ void MapPoint::removeObservation(Frame *frame)
 					m_referenceIndex = m_observingKeyframes.begin()->second;
 					computeReferenceColor();
 				}
+				else {
+					m_referenceKeyframe = nullptr;
+					m_referenceIndex = -1;
+					m_invalid = true;
+				}
 			}
 		}
 	}

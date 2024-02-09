@@ -90,7 +90,7 @@ void BAOptimizer::configureSolver(ceres::Solver::Options &options)
 }
 
 // GlobalBAOptimizer with optimizing <3, 4> matrizes for camera poses
-void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool eraseOutliers)
+void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool eraseOutliers, int currentFrameID)
 {
     // We optimize on all Cameras { Matrix3f<3, 4> } and all MapPoints { Vector3f }
     auto frames = optimizedMap->getKeyFrames();
@@ -175,15 +175,20 @@ void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool
         // remove mappoints with less than three observations and update descriptors and viewing directions
         for (int i = 0; i < points.size(); i++)
         {
-            if (points[i]->getNumObserved() <= 2)
-            {
-                points[i]->erase();
+            if (points[i]->isInvalid()) {
                 optimizedMap->eraseMapPoint(points[i]);
             }
-            else
-            {
-                points[i]->computeDescriptor();
-                points[i]->computeViewingDirection();
+            else {
+                if (points[i]->getNumObserved() <= 2 && (currentFrameID - points[i]->getReferenceFrame()->getID()) >= 4)
+                {
+                    points[i]->erase();
+                    optimizedMap->eraseMapPoint(points[i]);
+                }
+                else
+                {
+                    points[i]->computeDescriptor();
+                    points[i]->computeViewingDirection();
+                }
             }
         }
     }
@@ -234,7 +239,7 @@ void GlobalBAOptimizer::prepareConstraints(const std::vector<Frame *> &frames, c
 }
 
 // GlobalBAOptimizerAngles with optimizing angles for the frame/camera-pose - using Ceres for optimization.
-void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool eraseOutliers)
+void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool eraseOutliers, int currentFrameID)
 {
     // We optimize on all Cameras {rotation[3], translation[3]} and MapPoints {Vector3f}
     auto frames = optimizedMap->getKeyFrames();
@@ -316,15 +321,20 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap *optimizedMap
         // remove mappoints with less than three observations and update descriptors and viewing directions
         for (int i = 0; i < points.size(); i++)
         {
-            if (points[i]->getNumObserved() <= 2)
-            {
-                points[i]->erase();
+            if (points[i]->isInvalid()) {
                 optimizedMap->eraseMapPoint(points[i]);
-            }
-            else
-            {
-                points[i]->computeDescriptor();
-                points[i]->computeViewingDirection();
+            }else{
+
+                if (points[i]->getNumObserved() <= 2 && (currentFrameID - points[i]->getReferenceFrame()->getID()) >= 4)
+                {
+                    points[i]->erase();
+                    optimizedMap->eraseMapPoint(points[i]);
+                }
+                else
+                {
+                    points[i]->computeDescriptor();
+                    points[i]->computeViewingDirection();
+                }
             }
         }
     }

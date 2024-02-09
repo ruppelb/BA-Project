@@ -153,44 +153,7 @@ void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool
 
     if (eraseOutliers)
     {
-        // Remove cross-reference for outliers
-        for (int i = 0; i < frames.size(); i++)
-        {
-            int keypoints = frames[i]->getKeypointCount();
-            for (int j = 0; j < keypoints; j++)
-            {
-                if (frames[i]->isOutlier(j))
-                {
-
-                    MapPoint *point = frames[i]->getMapPoint(j);
-                    if (point)
-                    {
-                        frames[i]->eraseAssociatedMapPoint(j);
-                        point->removeObservation(frames[i]);
-                    }
-                }
-            }
-        }
-
-        // remove mappoints with less than three observations and update descriptors and viewing directions
-        for (int i = 0; i < points.size(); i++)
-        {
-            if (points[i]->isInvalid()) {
-                optimizedMap->eraseMapPoint(points[i]);
-            }
-            else {
-                if (points[i]->getNumObserved() <= 2 && (currentFrameID - points[i]->getReferenceFrame()->getID()) >= 4)
-                {
-                    points[i]->erase();
-                    optimizedMap->eraseMapPoint(points[i]);
-                }
-                else
-                {
-                    points[i]->computeDescriptor();
-                    points[i]->computeViewingDirection();
-                }
-            }
-        }
+        SfMHelper::getInstance()->eraseOutlier(optimizedMap, currentFrameID);
     }
 }
 
@@ -299,44 +262,7 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap *optimizedMap
 
     if (eraseOutliers)
     {
-        // Remove cross-reference for outliers
-        for (int i = 0; i < frames.size(); i++)
-        {
-            int keypoints = frames[i]->getKeypointCount();
-            for (int j = 0; j < keypoints; j++)
-            {
-                if (frames[i]->isOutlier(j))
-                {
-
-                    MapPoint *point = frames[i]->getMapPoint(j);
-                    if (point)
-                    {
-                        frames[i]->eraseAssociatedMapPoint(j);
-                        point->removeObservation(frames[i]);
-                    }
-                }
-            }
-        }
-
-        // remove mappoints with less than three observations and update descriptors and viewing directions
-        for (int i = 0; i < points.size(); i++)
-        {
-            if (points[i]->isInvalid()) {
-                optimizedMap->eraseMapPoint(points[i]);
-            }else{
-
-                if (points[i]->getNumObserved() <= 2 && (currentFrameID - points[i]->getReferenceFrame()->getID()) >= 4)
-                {
-                    points[i]->erase();
-                    optimizedMap->eraseMapPoint(points[i]);
-                }
-                else
-                {
-                    points[i]->computeDescriptor();
-                    points[i]->computeViewingDirection();
-                }
-            }
-        }
+        SfMHelper::getInstance()->eraseOutlier(optimizedMap, currentFrameID);
     }
 }
 void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<Frame *> &frames, const std::vector<MapPoint *> &points, ceres::Problem &problem, std::vector<Matrix<double, 6, 1>> &optimizedExtr, std::map<MapPoint *, Vector3d> &optimizedPoints) const

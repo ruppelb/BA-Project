@@ -48,7 +48,8 @@ public:
         // create scene map
         optimizer = new GlobalBAOptimizerAngles();
         map = new SceneMap();
-        sfmHelper = new SfMHelper(estimation);
+        sfmHelper = SfMHelper::getInstance();
+        sfmHelper->setPoseEstimationType(estimation);
         initializer = new Initializer(nullptr, initType, map, sfmHelper);
         mesh = new SimpleMesh(facesType);
     }

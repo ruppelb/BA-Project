@@ -19,7 +19,13 @@ enum EstimationType
 class SfMHelper
 {
 public:
-    SfMHelper(EstimationType m_estimation = EstimationType::PNP) : estimation(m_estimation) {}
+
+    static SfMHelper* getInstance();
+
+    SfMHelper(SfMHelper const&) = delete;
+    void operator=(SfMHelper const&) = delete;
+
+    void setPoseEstimationType(EstimationType type);
 
     // Function to estimate the pose of the current frame, given the estimation type
     void estimatePose(Frame *frame, Frame* lastFrame, std::vector<cv::DMatch>* matches, SceneMap* map);
@@ -45,7 +51,15 @@ public:
 
     void cullRedundantKeyframes(Frame *currentFrame, SceneMap *map);
 
+    void eraseOutlier(SceneMap *map, int currentFrameID);
+
 private:
+    static SfMHelper* inst_;   // The one, single instance
+
+    SfMHelper() : estimation(EstimationType::BA){};
+
+    //~SfMHelper();
+
     EstimationType estimation;
     std::vector<MapPoint *> m_recentlyAddedPoints;
 

@@ -2,6 +2,17 @@
 
 using namespace cv;
 
+
+SfMHelper* SfMHelper::inst_ = NULL;
+
+SfMHelper* SfMHelper::getInstance()
+{
+    if (inst_ == NULL) {
+        inst_ = new SfMHelper();
+    }
+    return (inst_);
+}
+
 Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(Frame *frame, std::map<int, int> pnp_to_frame_points, std::vector<cv::Point3f> &objectPoints,
                                                 std::vector<cv::Point2f> &imagePoints,
                                                 cv::Mat &cameraMatrix)
@@ -90,6 +101,11 @@ void SfMHelper::estimatePoseUsingBA(Frame *frame)
 
     cout << "Optimized Pose \n"
          << frame->getPose() << endl;
+}
+
+void SfMHelper::setPoseEstimationType(EstimationType type)
+{
+    estimation = type;
 }
 
 void SfMHelper::estimatePose(Frame *frame, Frame* lastFrame, std::vector<cv::DMatch>* matches, SceneMap* map)
@@ -1080,4 +1096,50 @@ void SfMHelper::cullRedundantKeyframes(Frame *currentFrame, SceneMap *map)
         }
     }
     // cout << "Culled " << counter << " frames" << endl;
+}
+
+void SfMHelper::eraseOutlier(SceneMap* map, int currentFrameID)
+{
+    auto frames = map->getKeyFrames();
+    auto points = map->getMapPoints();
+
+    // Remove cross-reference for outliers
+    for (int i = 0; i < frames.size(); i++)
+    {
+        int keypoints = frames[i]->getKeypointCount();
+        for (int j = 0; j < keypoints; j++)
+        {
+            if (frames[i]->isOutlier(j))
+            {
+
+                MapPoint* point = frames[i]->getMapPoint(j);
+                if (point)
+                {
+                    frames[i]->eraseAssociatedMapPoint(j);
+                    point->removeObservation(frames[i]);
+                }
+            }
+        }
+    }
+
+    // remove mappoints with less than three observations and update descriptors and viewing directions
+    for (int i = 0; i < points.size(); i++)
+    {
+        if (points[i]->isInvalid()) {
+            map->eraseMapPoint(points[i]);
+        }
+        else {
+
+            if (points[i]->getNumObserved() <= 2 && (currentFrameID - points[i]->getReferenceFrame()->getID()) >= 4)
+            {
+                points[i]->erase();
+                map->eraseMapPoint(points[i]);
+            }
+            else
+            {
+                points[i]->computeDescriptor();
+                points[i]->computeViewingDirection();
+            }
+        }
+    }
 }

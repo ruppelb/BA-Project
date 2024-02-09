@@ -209,7 +209,7 @@ void BundleAdjustment::run()
 	optimizer->setNbOfMaxItPerBA(100);
 	optimizer->optimizeCamerasAndMapPoints(map, true, frameCounter);
 
-	//cull all remaining outliers
+	//erase all remaining outliers
 	sfmHelper->eraseOutlier(map, 0);
 
 	// print out and calculate difference between all relative poses

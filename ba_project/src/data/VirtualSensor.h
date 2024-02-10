@@ -191,11 +191,10 @@ public:
 		if ((unsigned int)m_currentIdx >= (unsigned int)m_filenameColorImages.size())
 			return false;
 
-		std::cout << "ProcessNextFrame [" << m_currentIdx << " | " << m_filenameColorImages.size() << "]" << std::endl;
+		std::cout << "------------------------- Processing Frame [" << m_currentIdx << " | " << m_filenameColorImages.size() << "] -------------------------" << std::endl;
 
 		FreeImageB rgbImage;
 		bool loadedimage = rgbImage.LoadImageFromFile(m_baseDir + m_filenameColorImages[m_currentIdx]);
-		std::cout << loadedimage;
 		memcpy(m_colorFrame, rgbImage.data, 4 * m_depthImageWidth * m_depthImageHeight);
 
 		FreeImageU16F dImage;

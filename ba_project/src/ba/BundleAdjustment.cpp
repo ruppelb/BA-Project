@@ -39,7 +39,6 @@ void BundleAdjustment::run()
 	int frameCounter = -1;
 	for (int i = 0; sensor.processNextFrame() && i < processedFrames; i++)
 	{
-
 		frameCounter++;
 		cv::Mat colorImg = cv::Mat(sensor.getColorImageHeight(), sensor.getColorImageWidth(), CV_8UC4, sensor.getColorRGBX());
 
@@ -83,7 +82,7 @@ void BundleAdjustment::run()
 		{
 			if (!hasReferenceFrame)
 			{
-				cout << "Setting frame" << endl;
+				//cout << "Setting frame" << endl;
 				// create initializer and set first frame
 				initialFrame = currentFrame;
 				initialFrame->setPose(Matrix4f::Identity());
@@ -97,19 +96,20 @@ void BundleAdjustment::run()
 
 				if (matches.size() > 100)
 				{
-					cout << "Initializing" << endl;
+					//cout << "Initializing" << endl;
 					initialized = initializer->initialize(currentFrame, matches);
 				}
 
 				if (!initialized)
 				{
-					cout << "Resetting Initializer" << endl;
+					//cout << "Resetting Initializer" << endl;
 					delete initialFrame;
 					hasReferenceFrame = false;
 					frameCounter = -1;
 				}
 				else
 				{
+					cout << "-------------------------   Initialized at frame " << i << "    -------------------------" << endl;
 					SimpleMesh initMesh = SimpleMesh(facesType);
 					initMesh.createMesh(map);
 					initMesh.writeMesh(std::string("mesh_init.off"));
@@ -150,6 +150,10 @@ void BundleAdjustment::run()
 		float associatedRatio = associatedPoints / (float)currentFrame->getKeypointCount();
 		cout << "Ratio associated: " << associatedRatio << endl;
 
+		if (associatedRatio <= 0.0001) {
+			cout << "-------------------------       Tracking failed        -------------------------" << endl;
+			break;
+		}
 		if (associatedRatio <= 0.1)
 		{
 			sfmHelper->cullRecentMapPoints(currentFrame, map);
@@ -209,8 +213,10 @@ void BundleAdjustment::run()
 		lastFrame = currentFrame;
 	}
 
+	/*
 	cout << "PoseFrame0 \n"
 		 << map->getKeyFrames()[0]->getPose() << endl;
+	*/
 
 	// after processing each frame call the GlobalBAOptimizer
 	optimizer->setNbOfIterations(3);
@@ -220,6 +226,7 @@ void BundleAdjustment::run()
 	//erase all remaining outliers
 	sfmHelper->eraseOutlier(map, 0);
 
+	/*
 	// print out and calculate difference between all relative poses
 	for (int i = 1; i < map->getKeyFrameCount(); i++)
 	{
@@ -231,7 +238,7 @@ void BundleAdjustment::run()
 		auto diffnorm = (relpose - relGTpose).norm();
 		// cout << i << " relpose \n" << relpose << i << " relGTpose \n" << relGTpose;
 		cout << i << " posedifference " << diffnorm << endl;
-	}
+	}*/
 
 	if (trajectory)
 	{

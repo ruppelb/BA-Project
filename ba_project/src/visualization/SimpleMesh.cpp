@@ -45,8 +45,8 @@ void SimpleMesh::createMesh(SceneMap *map)
 			distances.push_back(dist);
 		}
 	}
-	cout << "#Outlier: " << countOutlier << endl;
-	cout << "#Inlier: " << map_size - countOutlier << endl;
+	//cout << "#Outlier: " << countOutlier << endl;
+	//cout << "#Inlier: " << map_size - countOutlier << endl;
 
 	/*
 	// filter out largest values
@@ -97,7 +97,7 @@ void SimpleMesh::createMesh(SceneMap *map)
 		//}
 	}
 
-	std::cout << "After filtering: " << m_vertices.size() << endl;
+	//std::cout << "After filtering: " << m_vertices.size() << endl;
 
 	Vector3f maxVec, minVec;
 
@@ -112,7 +112,7 @@ void SimpleMesh::createMesh(SceneMap *map)
 	isoScale = isoScale > 0.0 ? 1.0 / isoScale : 1.0;
 	Matrix3f scale = Matrix3f::Identity();
 	scale = scale * isoScale;
-	cout << scale << endl;
+	//cout << scale << endl;
 	Matrix4f normalizeMat = Matrix4f::Identity();
 	normalizeMat.block(0, 0, 3, 3) = scale;
 	normalizeMat.block(0, 3, 3, 1) = -center;
@@ -213,7 +213,6 @@ bool SimpleMesh::writeMesh(const std::string &filename)
 	outFile << "COFF" << std::endl;
 	outFile << m_vertices.size() << " " << m_triangles.size() << " 0" << std::endl;
 
-	int count = 0;
 	// Save vertices.
 	for (unsigned int i = 0; i < m_vertices.size(); i++)
 	{
@@ -224,12 +223,9 @@ bool SimpleMesh::writeMesh(const std::string &filename)
 		}
 		else
 		{
-			count++;
 			outFile << "0.0 0.0 0.0 0 0 0 0" << std::endl;
 		}
 	}
-
-	std::cout << "Num Invalid: " << count << endl;
 
 	// Save faces.
 	for (unsigned int i = 0; i < m_triangles.size(); i++)

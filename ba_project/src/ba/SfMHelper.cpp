@@ -509,10 +509,10 @@ void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *
         }
     }
 
-    cout << "#Triangulated: " << triaCount << endl;
-    cout << "#Fused: " << fusedCount << endl;
-    cout << "#Transferred to frame: " << transferredToFrame << endl;
-    cout << "#Transferred to neighbor: " << transferredToNeighbor << endl;
+    //cout << "#Triangulated: " << triaCount << endl;
+    //cout << "#Fused: " << fusedCount << endl;
+    //cout << "#Transferred to frame: " << transferredToFrame << endl;
+    //cout << "#Transferred to neighbor: " << transferredToNeighbor << endl;
 
     frame->updateCovisibilityGraph();
 }

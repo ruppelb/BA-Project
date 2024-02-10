@@ -87,6 +87,38 @@ struct AngleReprojectionError
     Matrix3f cameraIntrinsics;
 };
 
+
+struct PointOnlyReprojectionError
+{
+    PointOnlyReprojectionError(Vector2f observedPos, Matrix4f cameraExtrinsics, Matrix3f cameraIntrinsics)
+        : observed_pos(observedPos), extr(cameraExtrinsics), cameraIntrinsics(cameraIntrinsics) {}
+
+    template <typename T>
+    bool operator()(const T* const point, T* residuals) const
+    {
+        const Eigen::Matrix<T, 4, 1> pos{ point[0], point[1], point[2], T(1.0) };
+        const Eigen::Matrix<T, 3, 1> p = (extr.cast<T>() * pos).hnormalized();
+        const Eigen::Matrix<T, 2, 1> predicted_pixel = (cameraIntrinsics.cast<T>() * p).hnormalized();
+        // The error is the difference between the predicted and observed position.
+        const Eigen::Matrix<T, 2, 1> res = predicted_pixel - observed_pos.cast<T>();
+        residuals[0] = res[0];
+        residuals[1] = res[1];
+        return true;
+    }
+
+    // Factory to hide the construction of the CostFunction object from
+    // the client code.
+    static ceres::CostFunction* Create(const Vector2f observedPos, const Matrix4f cameraExtrinsics, const Matrix3f cameraIntrinsics)
+    {
+        return (new ceres::AutoDiffCostFunction<PointOnlyReprojectionError, 2, 3>(
+            new PointOnlyReprojectionError(observedPos,cameraExtrinsics, cameraIntrinsics)));
+    }
+
+    Vector2f observed_pos;
+    Matrix4f extr;
+    Matrix3f cameraIntrinsics;
+};
+
 struct PoseOnlyReprojectionError
 {
     PoseOnlyReprojectionError(Vector2f observedPos, Matrix3f cameraIntrinsics, Vector4f worldPosh)

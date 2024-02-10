@@ -6,6 +6,8 @@ SceneMap::SceneMap()
 
 void SceneMap::addKeyFrame(Frame *frame)
 {
+	frame->setKeyFrame();
+
 	std::lock_guard<std::mutex> lock(m_frameMutex);
 	m_keyframes.insert(frame);
 }

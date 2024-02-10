@@ -123,6 +123,7 @@ void BundleAdjustment::run()
 		// Match features
 		std::vector<DMatch> matches = featureProcessor.matchFeatures(lastFrame, currentFrame);
 
+		int associatedPoints = 0;
 		// Iterate through all matches to find existing 3D points and add references to new frame
 		for (auto &match : matches)
 		{
@@ -138,6 +139,7 @@ void BundleAdjustment::run()
 					mapPoint->addObservation(currentFrame, match.trainIdx);
 					// Add mapPoint as reference to frame
 					currentFrame->addAssociatedMapPoint(match.trainIdx, mapPoint);
+					associatedPoints++;
 				}
 			}
 		}
@@ -145,7 +147,10 @@ void BundleAdjustment::run()
 		// Estimate pose of currentFrame
 		sfmHelper->estimatePose(currentFrame,lastFrame,&matches,map);
 
-		if (i % 1 == 0)
+		float associatedRatio = associatedPoints / (float)currentFrame->getKeypointCount();
+		cout << "Ratio associated: " << associatedRatio << endl;
+
+		if (associatedRatio <= 0.1)
 		{
 			sfmHelper->cullRecentMapPoints(currentFrame, map);
 
@@ -198,6 +203,9 @@ void BundleAdjustment::run()
 		}
 
 		lastLastPose = lastFrame->getPose();
+		if (!lastFrame->isKeyFrame()) {
+			lastFrame->erase();
+		}
 		lastFrame = currentFrame;
 	}
 

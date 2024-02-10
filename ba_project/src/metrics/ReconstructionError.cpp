@@ -217,12 +217,12 @@ Eigen::Matrix4f ReconstructionError::createSwapMatrix()
 {
     Eigen::Matrix4f swapMatrix = Eigen::Matrix4f::Identity();
 
-    // Swap the dimensions: x -> y, y -> z, z -> x
+    // Swap the dimensions: x -> y, -y -> z, -z -> x
     swapMatrix(0, 0) = 0;
-    swapMatrix(0, 2) = 1;
+    swapMatrix(0, 2) = -1;
     swapMatrix(1, 0) = 1;
     swapMatrix(1, 1) = 0;
-    swapMatrix(2, 1) = 1;
+    swapMatrix(2, 1) = -1;
     swapMatrix(2, 2) = 0;
 
     return swapMatrix;

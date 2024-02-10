@@ -186,16 +186,25 @@ void GlobalBAOptimizer::prepareConstraints(const std::vector<Frame *> &frames, c
 
                 Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
 
-                ceres::CostFunction *cost_function =
-                    ReprojectionError::Create(keypointPos, frame->getIntrinsics());
-
                 // loss function (soft selection)
                 auto loss_function = new ceres::HuberLoss(sqrt(5.991));
-                // expects double*; 
-                problem.AddResidualBlock(cost_function,
-                                         loss_function,
-                                         optimizedExtr[i].data(),
-                                         (optimizedPoints.find(mapPoint)->second).data());
+
+                //don't optimize pose for keyframe 0 since it is our world anchor
+                if (frame->getID() == 0) {
+                    ceres::CostFunction* cost_function = PointOnlyReprojectionError::Create(keypointPos, frame->getPose().inverse(), frame->getIntrinsics());
+
+                    problem.AddResidualBlock(cost_function,
+                        loss_function,
+                        (optimizedPoints.find(mapPoint)->second).data());
+                }
+                else {
+                    ceres::CostFunction* cost_function = ReprojectionError::Create(keypointPos, frame->getIntrinsics());;
+
+                    problem.AddResidualBlock(cost_function,
+                        loss_function,
+                        optimizedExtr[i].data(),
+                        (optimizedPoints.find(mapPoint)->second).data());
+                }
             }
         }
     }
@@ -282,10 +291,10 @@ void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<Frame *> &fra
         auto frame = frames[i];
         auto visibleMapPoints = frame->getMapPoints();
 
-        Matrix4f pose = frame->getPose().inverse();
-        Matrix<double, 3, 3> rotmd = pose.block(0, 0, 3, 3).cast<double>();
+        Matrix4f extr = frame->getPose().inverse();
+        Matrix<double, 3, 3> rotmd = extr.block(0, 0, 3, 3).cast<double>();
         ceres::RotationMatrixToAngleAxis(rotmd.data(), optimizedExtr[i].data());
-        optimizedExtr[i].block(3, 0, 3, 1) = pose.block(0, 3, 3, 1).cast<double>();
+        optimizedExtr[i].block(3, 0, 3, 1) = extr.block(0, 3, 3, 1).cast<double>();
 
         for (int j = 0; j < visibleMapPoints.size(); ++j)
         {
@@ -296,16 +305,26 @@ void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<Frame *> &fra
             {
 
                 Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
-
-                ceres::CostFunction *cost_function =
-                    AngleReprojectionError::Create(keypointPos, frame->getIntrinsics());
+                
                 // loss function (soft selection)
                 auto loss_function = new ceres::HuberLoss(sqrt(5.991));
-                // expects double*;
-                problem.AddResidualBlock(cost_function,
-                                         loss_function,
-                                         optimizedExtr[i].data(),
-                                         (optimizedPoints.find(mapPoint)->second).data());
+
+                //don't optimize pose for keyframe 0 since it is our world anchor
+                if (frame->getID() == 0) {
+                    ceres::CostFunction* cost_function = PointOnlyReprojectionError::Create(keypointPos, extr, frame->getIntrinsics());
+
+                    problem.AddResidualBlock(cost_function,
+                        loss_function,
+                        (optimizedPoints.find(mapPoint)->second).data());
+                }
+                else {
+                    ceres::CostFunction*  cost_function = AngleReprojectionError::Create(keypointPos, frame->getIntrinsics());
+
+                    problem.AddResidualBlock(cost_function,
+                        loss_function,
+                        optimizedExtr[i].data(),
+                        (optimizedPoints.find(mapPoint)->second).data());
+                }
             }
         }
     }

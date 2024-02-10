@@ -59,17 +59,17 @@ int main(int argc, char *argv[])
 	FacesType facesType = None;
 	std::string customDatasetPath;
 	bool customPathProvided = false;
-	DatasetName selectedDataset = FreiburgXYZ;
-	std::string datasetPath = datasetNameMap.find("FreiburgXYZ")->second.second;
+	DatasetName selectedDataset = ReplicaRoom;
+	std::string datasetPath = datasetNameMap.find("ReplicaRoom")->second.second;
 	std::string outputPath = "./";
 	bool localBA = false;
 	int processedFrames = 2000; // Default number of frames
-	bool computeReconstructionError = false;
+	bool computeReconstructionError = true;
 	std::string reconstructionErrorDatasetPath;
 	FeatureType featureType = FeatureType::SURF;
-	bool trajectory = false;
-	bool displayPointCloud = false;
-	bool cullFrames = false;
+	bool trajectory = true;
+	bool displayPointCloud = true;
+	bool cullFrames = true;
 
 	// Parse command-line arguments
 	for (int i = 1; i < argc; ++i)

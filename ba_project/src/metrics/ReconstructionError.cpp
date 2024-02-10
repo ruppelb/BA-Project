@@ -56,15 +56,23 @@ double ReconstructionError::computeReconstructionError(SceneMap *estimation, std
         Vector3f pos = point->getPosition();
         pclCloudEstimation->push_back(pcl::PointXYZ(pos.x(), pos.y(), pos.z()));
     }
+
+    //get gt pose of first camera, since our generated mesh is centered around this
+    Eigen::Matrix4f pose = estimation->getKeyFrames()[0]->getGTPose().inverse();
+
+    // Transform the world coordinate
+    pcl::PointCloud<pcl::PointXYZ>::Ptr transformedEstimation(new pcl::PointCloud<pcl::PointXYZ>());
+    pcl::transformPointCloud(*pclCloudEstimation, *transformedEstimation, pose);
+
     pcl::PLYReader Reader;
     if (Reader.read(gtMeshPath, *pclCloudTarget) == -1)
     {
         std::cout << "PLY file could not be read: " << gtMeshPath << std::endl;
     }
     pcl::io::savePLYFile(std::string("readin_room0_mesh.ply"), *pclCloudTarget);
-    pcl::io::savePLYFile(std::string("estimated_room0_mesh.ply"), *pclCloudEstimation);
+    pcl::io::savePLYFile(std::string("estimated_room0_mesh.ply"), *transformedEstimation);
 
-    return computeReconstructionErrorPCL(pclCloudEstimation, pclCloudTarget);
+    return computeReconstructionErrorPCL(transformedEstimation, pclCloudTarget);
 }
 
 double ReconstructionError::computeReconstructionError(SceneMap *estimation, SceneMap *target)
@@ -91,22 +99,18 @@ double ReconstructionError::computeReconstructionError(SceneMap *estimation, Sce
 
 double ReconstructionError::computeReconstructionErrorPCL(pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudEstimation, pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudTarget)
 {
-    Eigen::Matrix4f swapMatrix = createSwapMatrix();
-
-    // Transform the point clouds
-    pcl::PointCloud<pcl::PointXYZ>::Ptr transformedEstimation(new pcl::PointCloud<pcl::PointXYZ>());
-    pcl::transformPointCloud(*pclCloudEstimation, *transformedEstimation, swapMatrix);
+    
 
     // Now proceed with zero-centering and scaling as before
-    zeroCenterPointCloud(transformedEstimation);
+    zeroCenterPointCloud(pclCloudEstimation);
     zeroCenterPointCloud(pclCloudTarget);
 
-    float scaleFactor = computeUniformScaleFactor(transformedEstimation, pclCloudTarget);
-    scalePointCloud(transformedEstimation, scaleFactor);
+    float scaleFactor = computeUniformScaleFactor(pclCloudEstimation, pclCloudTarget);
+    scalePointCloud(pclCloudEstimation, scaleFactor);
 
     // Proceed with ICP as before, using the transformed point clouds
     pcl::IterativeClosestPoint<pcl::PointXYZ, pcl::PointXYZ> icp;
-    icp.setInputSource(transformedEstimation);
+    icp.setInputSource(pclCloudEstimation);
     icp.setInputTarget(pclCloudTarget);
     pcl::PointCloud<pcl::PointXYZ> Final;
     icp.align(Final);

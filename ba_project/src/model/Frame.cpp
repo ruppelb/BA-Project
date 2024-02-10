@@ -410,6 +410,10 @@ float Frame::getMedianMapPointDepth()
 
 	std::sort(depths.begin(), depths.end());
 
+	if(depths.size() == 0)
+	{
+		return 0;
+	}
 	return depths[(depths.size() - 1) / 2];
 }
 

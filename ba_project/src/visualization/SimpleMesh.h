@@ -95,5 +95,5 @@ private:
 	void createMeshFromPoisson();
 
 	// Gets the color for a map point based on the corresponding color in the frame
-	Vector4uc getColorForMapPoint(MapPoint *mapPoint);
+	Vector4uc getColorForMapPoint(std::shared_ptr<MapPoint>mapPoint);
 };

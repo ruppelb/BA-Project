@@ -1,10 +1,10 @@
 #include "MapPoint.h"
-
 #include "Frame.h"
+#include <memory.h>
 
 using namespace cv;
 
-MapPoint::MapPoint(Vector3f worldPosition, Frame *observingFrame, size_t indexInFrame)
+MapPoint::MapPoint(Vector3f worldPosition, std::shared_ptr<Frame>observingFrame, size_t indexInFrame)
 	: m_referenceKeyframe(observingFrame), m_worldPosition(worldPosition), m_referenceIndex(indexInFrame)
 {
 	m_observingKeyframes.insert(std::make_pair(observingFrame, indexInFrame));
@@ -26,7 +26,7 @@ MapPoint::MapPoint(Vector3f worldPosition, Frame *observingFrame, size_t indexIn
 	}
 }
 
-Vector2f MapPoint::getCorresponding2DKeyPointPosition(Frame *frame)
+Vector2f MapPoint::getCorresponding2DKeyPointPosition(std::shared_ptr<Frame>frame)
 {
 
 	std::lock_guard<std::mutex> lock(m_pointMutex);
@@ -48,7 +48,7 @@ void MapPoint::setPosition(Vector3f position)
 	m_worldPosition = position;
 }
 
-void MapPoint::addObservation(Frame *observingFrame, size_t index)
+void MapPoint::addObservation(std::shared_ptr<Frame>observingFrame, size_t index)
 {
 	{
 		std::lock_guard<std::mutex> lock(m_pointMutex);
@@ -60,13 +60,13 @@ void MapPoint::addObservation(Frame *observingFrame, size_t index)
 	computeViewingDirection();
 }
 
-void MapPoint::addObservationFast(Frame *observingFrame, size_t index)
+void MapPoint::addObservationFast(std::shared_ptr<Frame>observingFrame, size_t index)
 {
 	std::lock_guard<std::mutex> lock(m_pointMutex);
 	m_observingKeyframes.insert(std::make_pair(observingFrame, index));
 }
 
-void MapPoint::replaceObservation(Frame *observingFrame, size_t index)
+void MapPoint::replaceObservation(std::shared_ptr<Frame>observingFrame, size_t index)
 {
 	{
 		std::lock_guard<std::mutex> lock(m_pointMutex);
@@ -76,7 +76,7 @@ void MapPoint::replaceObservation(Frame *observingFrame, size_t index)
 	computeViewingDirection();
 }
 
-void MapPoint::removeObservation(Frame *frame)
+void MapPoint::removeObservation(std::shared_ptr<Frame>frame)
 {
 	{
 		std::lock_guard<std::mutex> lock(m_pointMutex);
@@ -115,7 +115,7 @@ cv::Mat MapPoint::getDescriptor()
 	return m_descriptor;
 }
 
-std::map<Frame *, size_t> MapPoint::getObservingKeyframes()
+std::map<std::shared_ptr<Frame>, size_t> MapPoint::getObservingKeyframes()
 {
 	std::lock_guard<std::mutex> lock(m_pointMutex);
 	return m_observingKeyframes;
@@ -127,12 +127,12 @@ int MapPoint::getNumObserved()
 	return m_observingKeyframes.size();
 }
 
-bool MapPoint::fuse(MapPoint *other)
+bool MapPoint::fuse(std::shared_ptr<MapPoint>other)
 {
-	if (this == other)
+	if (shared_from_this() == other)
 		return false;
 
-	std::map<Frame *, size_t> m_obs;
+	std::map<std::shared_ptr<Frame>, size_t> m_obs;
 	{
 		std::lock_guard<std::mutex> lock(m_pointMutex);
 		m_obs = m_observingKeyframes;
@@ -144,11 +144,11 @@ bool MapPoint::fuse(MapPoint *other)
 	for (auto it = m_obs.begin(); it != m_obs.end(); it++)
 	{
 
-		Frame *observingFrame = it->first;
+		std::shared_ptr<Frame>observingFrame = it->first;
 
 		if (other->isObservedBy(observingFrame))
 		{
-			// since new mappoint is already observed, just delete association with this
+			// since std::make_shared<MapPoint> is already observed, just delete association with this
 			observingFrame->eraseAssociatedMapPoint(it->second);
 		}
 		else
@@ -165,9 +165,9 @@ bool MapPoint::fuse(MapPoint *other)
 
 void MapPoint::computeViewingDirection()
 {
-	std::map<Frame *, size_t> m_obs;
+	std::map<std::shared_ptr<Frame>, size_t> m_obs;
 	Vector3f m_worldPos;
-	Frame *referenceFrame;
+	std::shared_ptr<Frame>referenceFrame;
 	{
 		std::lock_guard<std::mutex> lock(m_pointMutex);
 		m_obs = m_observingKeyframes;
@@ -177,9 +177,9 @@ void MapPoint::computeViewingDirection()
 
 	Vector3f viewDirSum = Vector3f::Zero();
 	int n = 0;
-	for (map<Frame *, size_t>::iterator it = m_obs.begin(), end = m_obs.end(); it != end; it++)
+	for (map<std::shared_ptr<Frame>, size_t>::iterator it = m_obs.begin(), end = m_obs.end(); it != end; it++)
 	{
-		Frame *frame = it->first;
+		std::shared_ptr<Frame>frame = it->first;
 		Vector3f framePos = frame->getPose().block(0, 3, 3, 1);
 		Vector3f viewDir = m_worldPos - framePos;
 		viewDirSum += viewDir.normalized();
@@ -201,7 +201,7 @@ void MapPoint::computeViewingDirection()
 
 void MapPoint::computeDescriptor()
 {
-	std::map<Frame *, size_t> m_obs;
+	std::map<std::shared_ptr<Frame>, size_t> m_obs;
 	{
 		std::lock_guard<std::mutex> lock(m_pointMutex);
 		m_obs = m_observingKeyframes;
@@ -209,7 +209,7 @@ void MapPoint::computeDescriptor()
 
 	// for each descriptor in each frame compute distances to all other descriptors and take median value of all the distances. Decriptor with the smallest median distance is set to descriptor
 	std::vector<cv::Mat> descriptors;
-	for (map<Frame *, size_t>::iterator it = m_obs.begin(), end = m_obs.end(); it != end; it++)
+	for (map<std::shared_ptr<Frame>, size_t>::iterator it = m_obs.begin(), end = m_obs.end(); it != end; it++)
 	{
 		descriptors.push_back(it->first->getDescriptor(it->second));
 	}
@@ -251,13 +251,13 @@ void MapPoint::computeDescriptor()
 	}
 }
 
-bool MapPoint::isObservedBy(Frame *frame)
+bool MapPoint::isObservedBy(std::shared_ptr<Frame>frame)
 {
 	std::lock_guard<std::mutex> lock(m_pointMutex);
 	return m_observingKeyframes.find(frame) != m_observingKeyframes.end();
 }
 
-int MapPoint::getObservedIndex(Frame *frame)
+int MapPoint::getObservedIndex(std::shared_ptr<Frame>frame)
 {
 	std::lock_guard<std::mutex> lock(m_pointMutex);
 	auto it = m_observingKeyframes.find(frame);
@@ -268,7 +268,7 @@ int MapPoint::getObservedIndex(Frame *frame)
 	return -1;
 }
 
-Frame *MapPoint::getReferenceFrame()
+std::shared_ptr<Frame>MapPoint::getReferenceFrame()
 {
 	std::lock_guard<std::mutex> lock(m_pointMutex);
 	return m_referenceKeyframe;
@@ -294,7 +294,7 @@ float MapPoint::getMaxDistance()
 
 void MapPoint::erase()
 {
-	std::map<Frame *, size_t> m_obs;
+	std::map<std::shared_ptr<Frame>, size_t> m_obs;
 	{
 		std::lock_guard<std::mutex> lock(m_pointMutex);
 		m_obs = m_observingKeyframes;

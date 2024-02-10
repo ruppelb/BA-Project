@@ -55,15 +55,6 @@ public:
     }
     ~BundleAdjustment()
     {
-        // delete all frames and map points from map
-        for (auto &frame : map->getKeyFrames())
-        {
-            delete frame;
-        }
-        for (auto &point : map->getMapPoints())
-        {
-            delete point;
-        }
         delete map;
         delete sfmHelper;
         delete initializer;

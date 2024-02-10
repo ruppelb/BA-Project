@@ -16,26 +16,26 @@ enum InitType
 class Initializer
 {
 public:
-	Initializer(Frame *refFrame, InitType type, SceneMap *sceneMap, SfMHelper *sfmHelper);
+	Initializer(std::shared_ptr<Frame>refFrame, InitType type, SceneMap *sceneMap, SfMHelper *sfmHelper);
 
 	// initialize pose and scene map
-	bool initialize(Frame *currentFrame, std::vector<cv::DMatch> matches);
+	bool initialize(std::shared_ptr<Frame>currentFrame, std::vector<cv::DMatch> matches);
 
 	// set refFrame
-	void setRefFrame(Frame *refFrame) { m_refFrame = refFrame; }
+	void setRefFrame(std::shared_ptr<Frame>refFrame) { m_refFrame = refFrame; }
 
 private:
 	// initialize pose using ground truth depth
-	bool initWithGTDepth(Frame *currentFrame, std::vector<cv::DMatch> matches);
+	bool initWithGTDepth(std::shared_ptr<Frame>currentFrame, std::vector<cv::DMatch> matches);
 
 	// initialize pose using 2D-2D correspondences
-	bool initPose(Frame *currentFrame, std::vector<cv::DMatch> matches);
+	bool initPose(std::shared_ptr<Frame>currentFrame, std::vector<cv::DMatch> matches);
 
 	// initialize scene map
-	void initMap(Frame *currentFrame, std::vector<cv::DMatch> matches);
+	void initMap(std::shared_ptr<Frame>currentFrame, std::vector<cv::DMatch> matches);
 
 	InitType m_type;
-	Frame *m_refFrame;
+	std::shared_ptr<Frame>m_refFrame;
 	SceneMap *m_sceneMap;
 	SfMHelper *m_sfMHelper;
 };

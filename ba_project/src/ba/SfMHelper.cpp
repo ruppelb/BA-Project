@@ -100,7 +100,6 @@ void SfMHelper::estimatePoseUsingPnP(Frame* frame)
         Matrix4f eigenMatrix = convertToMatrix4f(rotationMatrix, tvec);
 
         frame->setPose(eigenMatrix.inverse());
-        cout << "success. Inliers: " << inlierCount << endl;
     }
 }
 

@@ -10,6 +10,9 @@ If you want to run it in a container, you can also use the Dockerfile in the roo
 ## Run
 Run ```./ba_project --help``` to find out about all the options to run the project. For now, you can only load the FreiburgXYZ, the Replica and the FreiburgTeddy dataset. Make sure to provide the path to these datasets, and additionally specify which one you want to use through a command line argument.
 
+## Example
+The file ```combined_colored_cloud.py``` in the root directory shows the combined point cloud of a run with 'Standard' initialization and 'BA' for frame-to-frame pose estimation compared to the fround truth of the Replica dataset. 
+
 ## Contributors
 <ul>
   <li>Jan Giedl</li>

@@ -72,9 +72,8 @@ void SfMHelper::estimatePoseUsingPnP(Frame* frame)
     //bool success = cv::solvePnPRansac(objectPoints, imagePoints, cvintrinsics, distCoeffs, rvec, tvec, true, 1000, 8.0, 0.99, inliers);//, SOLVEPNP_ITERATIVE);
     bool success = cv::solvePnP(objectPoints, imagePoints, cvintrinsics, distCoeffs, rvec, tvec, true);
 
-    //if we have huge norm, just keep constant speed assumption
+    //due to a bug with solvepnp, we sometimes observe huge normes. Avoid this by just keeping constant speed assumption
     float norm = cv::norm(tvec, cv::NORM_L2);
-    cout << norm << endl;
     if (norm >= 1.)
     {
         return;

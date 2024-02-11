@@ -13,80 +13,96 @@ SfMHelper* SfMHelper::getInstance()
     return (inst_);
 }
 
-Eigen::Matrix4f SfMHelper::estimatePoseUsingPnP(Frame *frame, std::map<int, int> pnp_to_frame_points, std::vector<cv::Point3f> &objectPoints,
-                                                std::vector<cv::Point2f> &imagePoints,
-                                                cv::Mat &cameraMatrix)
+void SfMHelper::estimatePoseUsingPnP(Frame* frame)
 {
-    Eigen::Matrix4f eigenMatrix = Matrix4f::Identity();
+    // convert data to opencv
+    std::vector<cv::Point3f> objectPoints;
+    std::vector<cv::Point2f> imagePoints;
 
-    if (objectPoints.empty() || imagePoints.empty())
+    // loop through all map points in frame by index, add them to object points and image points if not an outlier, otherwise skip, make sure to adjust index accordingly
+    std::map<int, int> pnp_to_frame_points;
+    // get map points from frame
+
+    int pnp_index = 0;
+    for (int i = 0; i < frame->getKeypointCount(); i++)
     {
-        return eigenMatrix;
+        if (!frame->isOutlier(i) && frame->getMapPoint(i))
+        {
+            pnp_to_frame_points[pnp_index] = i;
+            pnp_index++;
+            Eigen::Vector3f objectPointEigen = frame->getMapPoint(i)->getPosition();
+            cv::Point3f objectPointCV(objectPointEigen.x(), objectPointEigen.y(), objectPointEigen.z());
+            objectPoints.push_back(objectPointCV);
+
+            Eigen::Vector2f imagePointEigen = frame->getMapPoint(i)->getCorresponding2DKeyPointPosition(frame);
+            cv::Point2f imagePointCV(imagePointEigen.x(), imagePointEigen.y());
+            imagePoints.push_back(imagePointCV);
+        }
     }
 
     std::cout << "Image Points: " << imagePoints.size() << "; Object Points: " << objectPoints.size() << " objectPoints." << std::endl;
 
-    // minimum of 6 points required
-    if (imagePoints.size() >= 6)
+    //if no points are inliers or we have fewer than 6 2d-3d correspondences, just keep constant speed assumption
+    if (objectPoints.empty() || imagePoints.empty() || imagePoints.size() <= 6)
     {
-        // SolvePnP
-        cv::Mat distCoeffs;
-        cv::Mat rvec;
-        cv::Mat tvec = cv::Mat(3, 1, CV_32F);
-        ;
-
-        // initialize rvec, tvec with intitial pose estimate
-        Matrix4f initialExtr = frame->getPose().inverse();
-        Eigen::Matrix3f rot = initialExtr.block(0, 0, 3, 3);
-        Vector3f trans = initialExtr.block(0, 3, 3, 1);
-        tvec.at<float>(0) = trans.x();
-        tvec.at<float>(1) = trans.y();
-        tvec.at<float>(2) = trans.z();
-
-        cv::Mat rotMat;
-        cv::eigen2cv(rot, rotMat);
-        cv::Rodrigues(rotMat, rvec);
-
-        float norm = 1000000;
-        std::vector<int> inliers;
-        bool success = false;
-        cv::Mat tvecOpt;
-        cv::Mat rvecOpt;
-
-        // avoid huge norm by just going again
-        while (true)
-        {
-            tvecOpt = tvec.clone();
-            rvecOpt = rvec.clone();
-            success = cv::solvePnPRansac(objectPoints, imagePoints, cameraMatrix, distCoeffs, tvecOpt, rvecOpt, true, 100, 8.0, 0.99, inliers, SOLVEPNP_ITERATIVE);
-            norm = cv::norm(tvecOpt, cv::NORM_L2);
-            if (norm < 100)
-            {
-                break;
-            }
-        }
-
-        if (success)
-        {
-            for (int i = 0; i < inliers.size(); i++)
-            {
-                if (inliers[i] == 0)
-                {
-                    // convert index from pnp to frame
-                    int frame_index = pnp_to_frame_points[i];
-                    frame->setOutlier(frame_index);
-                }
-            }
-            cv::Mat rotationMatrix;
-            cv::Rodrigues(rvecOpt, rotationMatrix);
-
-            eigenMatrix = convertToMatrix4f(rotationMatrix, tvecOpt);
-
-            return eigenMatrix.inverse();
-        }
+        return;
     }
 
-    return eigenMatrix;
+    cv::Mat cvintrinsics;
+    cv::eigen2cv(frame->getIntrinsics(), cvintrinsics);
+
+    // SolvePnP
+    cv::Mat distCoeffs = cv::Mat::zeros(4, 1, CV_32F);
+    cv::Mat rvec;
+    cv::Mat tvec = cv::Mat(3, 1, CV_32F);
+
+    // initialize rvec, tvec with intitial pose estimate
+    Matrix4f initialExtr = frame->getPose().inverse();
+    Eigen::Matrix3f rot = initialExtr.block(0, 0, 3, 3);
+    Vector3f trans = initialExtr.block(0, 3, 3, 1);
+    tvec.at<float>(0) = trans.x();
+    tvec.at<float>(1) = trans.y();
+    tvec.at<float>(2) = trans.z();
+
+    cv::Mat rotMat;
+    cv::eigen2cv(rot, rotMat);
+    cv::Rodrigues(rotMat, rvec);
+
+    std::vector<int> inliers;
+    //bool success = cv::solvePnPRansac(objectPoints, imagePoints, cvintrinsics, distCoeffs, rvec, tvec, true, 1000, 8.0, 0.99, inliers);//, SOLVEPNP_ITERATIVE);
+    bool success = cv::solvePnP(objectPoints, imagePoints, cvintrinsics, distCoeffs, rvec, tvec, true);
+
+    //if we have huge norm, just keep constant speed assumption
+    float norm = cv::norm(tvec, cv::NORM_L2);
+    cout << norm << endl;
+    if (norm >= 1.)
+    {
+        return;
+    }
+
+    if (success)
+    {
+        int inlierCount = 0;
+        for (int i = 0; i < inliers.size(); i++)
+        {
+            if (inliers[i] == 0)
+            {
+                // convert index from pnp to frame
+                int frame_index = pnp_to_frame_points[i];
+                frame->setOutlier(frame_index);
+            }
+            else {
+                inlierCount++;
+            }
+        }
+        cv::Mat rotationMatrix;
+        cv::Rodrigues(rvec, rotationMatrix);
+
+        Matrix4f eigenMatrix = convertToMatrix4f(rotationMatrix, tvec);
+
+        frame->setPose(eigenMatrix.inverse());
+        cout << "success. Inliers: " << inlierCount << endl;
+    }
 }
 
 void SfMHelper::estimatePoseUsingBA(Frame *frame)
@@ -116,35 +132,7 @@ void SfMHelper::estimatePose(Frame *frame, Frame* lastFrame, std::vector<cv::DMa
     {
         // Set initial pose based on constant speed assumption
         frame->setPose(getPoseFromConstantSpeed(map));
-
-        // convert data to opencv
-        std::vector<cv::Point3f> objectPoints;
-        std::vector<cv::Point2f> imagePoints;
-
-        // loop through all map points in frame by index, add them to object points and image points if not an outlier, otherwise skip, make sure to adjust index accordingly
-        std::map<int, int> pnp_to_frame_points;
-        // get map points from frame
-
-        int pnp_index = 0;
-        for (int i = 0; i < frame->getKeypointCount(); i++)
-        {
-            if (!frame->isOutlier(i) && frame->getMapPoint(i))
-            {
-                pnp_to_frame_points[pnp_index] = i;
-                pnp_index++;
-                Eigen::Vector3f objectPointEigen = frame->getMapPoint(i)->getPosition();
-                cv::Point3f objectPointCV(objectPointEigen.x(), objectPointEigen.y(), objectPointEigen.z());
-                objectPoints.push_back(objectPointCV);
-
-                Eigen::Vector2f imagePointEigen = frame->getMapPoint(i)->getCorresponding2DKeyPointPosition(frame);
-                cv::Point2f imagePointCV(imagePointEigen.x(), imagePointEigen.y());
-                imagePoints.push_back(imagePointCV);
-            }
-        }
-        cv::Mat cvintrinsics;
-        cv::eigen2cv(frame->getIntrinsics(), cvintrinsics);
-        frame->setPose(estimatePoseUsingPnP(frame, pnp_to_frame_points, objectPoints, imagePoints, cvintrinsics));
-        break;
+        estimatePoseUsingPnP(frame);
     }
     break;
     case BA:
@@ -153,8 +141,8 @@ void SfMHelper::estimatePose(Frame *frame, Frame* lastFrame, std::vector<cv::DMa
         frame->setPose(getPoseFromConstantSpeed(map));
 
         estimatePoseUsingBA(frame);
-        break;
     }
+    break;
     case EssentialOrHomography:
     {
         Matrix4f pose = Matrix4f::Identity();
@@ -167,8 +155,8 @@ void SfMHelper::estimatePose(Frame *frame, Frame* lastFrame, std::vector<cv::DMa
             frame->setPose(getPoseFromConstantSpeed(map));
         }
         
-        break;
     }
+    break;
     default:
         break;
     }

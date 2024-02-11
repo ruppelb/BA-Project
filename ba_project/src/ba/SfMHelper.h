@@ -63,8 +63,6 @@ private:
     EstimationType estimation;
     std::vector<MapPoint *> m_recentlyAddedPoints;
 
-    Eigen::Matrix4f estimatePoseUsingPnP(Frame *frame, std::map<int, int> pnp_to_frame_points, std::vector<cv::Point3f> &objectPoints,
-                                         std::vector<cv::Point2f> &imagePoints,
-                                         cv::Mat &cameraMatrix);
+    void estimatePoseUsingPnP(Frame* frame);
     void estimatePoseUsingBA(Frame *frame);
 };

@@ -13,7 +13,7 @@ SfMHelper* SfMHelper::getInstance()
     return (inst_);
 }
 
-void SfMHelper::estimatePoseUsingPnP(Frame* frame)
+void SfMHelper::estimatePoseUsingPnP(std::shared_ptr<Frame> frame)
 {
     // convert data to opencv
     std::vector<cv::Point3f> objectPoints;
@@ -103,7 +103,7 @@ void SfMHelper::estimatePoseUsingPnP(Frame* frame)
     }
 }
 
-void SfMHelper::estimatePoseUsingBA(Frame *frame)
+void SfMHelper::estimatePoseUsingBA(std::shared_ptr<Frame>frame)
 {
     cout << "Initial Pose \n"
          << frame->getPose() << endl;
@@ -122,7 +122,7 @@ void SfMHelper::setPoseEstimationType(EstimationType type)
     estimation = type;
 }
 
-void SfMHelper::estimatePose(Frame *frame, Frame* lastFrame, std::vector<cv::DMatch>* matches, SceneMap* map)
+void SfMHelper::estimatePose(std::shared_ptr<Frame>frame, std::shared_ptr<Frame> lastFrame, std::vector<cv::DMatch>* matches, SceneMap* map)
 {
     switch (estimation)
     {
@@ -208,24 +208,24 @@ Matrix4f SfMHelper::setUpDebugCam(std::vector<cv::Point3f> p3d, std::vector<Poin
     return extr;
 }
 
-void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *map)
+void SfMHelper::searchInNeighbors(std::shared_ptr<Frame>frame, FeatureProcessor *fp, SceneMap *map)
 {
     float chiThresh = 5.991;
     float sigmaFactor = 1.2;
-    std::vector<Frame *> allNeighbors;
+    std::vector<std::shared_ptr<Frame>> allNeighbors;
     // get best covisibility frames
-    std::vector<Frame *> covisibleFrames = frame->getBestCovisibilityFrames(20);
+    std::vector<std::shared_ptr<Frame>> covisibleFrames = frame->getBestCovisibilityFrames(20);
     allNeighbors.insert(allNeighbors.begin(), covisibleFrames.begin(), covisibleFrames.end());
 
     // also look in neighbors of best covisible frames
     for (int i = 0; i < covisibleFrames.size(); i++)
     {
 
-        std::vector<Frame *> ccFrames = covisibleFrames[i]->getBestCovisibilityFrames(5);
+        std::vector<std::shared_ptr<Frame>> ccFrames = covisibleFrames[i]->getBestCovisibilityFrames(5);
 
         for (int j = 0; j < ccFrames.size(); j++)
         {
-            Frame *covisibleFrame = ccFrames[j];
+            std::shared_ptr<Frame>covisibleFrame = ccFrames[j];
 
             if (covisibleFrame == frame)
                 continue;
@@ -244,7 +244,7 @@ void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *
     int transferredToNeighbor = 0;
     for (int i = 0; i < allNeighbors.size(); i++)
     {
-        Frame *neighbor = allNeighbors[i];
+        std::shared_ptr<Frame>neighbor = allNeighbors[i];
 
         // compute matches
         std::vector<cv::DMatch> matches = fp->matchFeatures(frame, neighbor);
@@ -262,8 +262,8 @@ void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *
             if (!frame->isOutlier(indFrame) && !neighbor->isOutlier(indNeighbor))
             {
 
-                MapPoint *frameMP = frame->getMapPoint(indFrame);
-                MapPoint *neighborMP = neighbor->getMapPoint(indNeighbor);
+                std::shared_ptr<MapPoint>frameMP = frame->getMapPoint(indFrame);
+                std::shared_ptr<MapPoint>neighborMP = neighbor->getMapPoint(indNeighbor);
                 // no points associated => triangulate new point
                 if (!frameMP && !neighborMP)
                 {
@@ -503,7 +503,7 @@ void SfMHelper::searchInNeighbors(Frame *frame, FeatureProcessor *fp, SceneMap *
     frame->updateCovisibilityGraph();
 }
 
-bool SfMHelper::recoverPose(Frame *frame1, Frame *frame2, std::vector<DMatch> *matches, Matrix4f &pose)
+bool SfMHelper::recoverPose(std::shared_ptr<Frame>frame1, std::shared_ptr<Frame>frame2, std::vector<DMatch> *matches, Matrix4f &pose)
 {
 
     // init values for scoring (similar to the way orb slam does it)
@@ -764,7 +764,7 @@ Eigen::Matrix4f SfMHelper::convertToMatrix4f(cv::Mat R, cv::Mat t)
     return combined;
 }
 
-void SfMHelper::triangulatePoints(Frame *frame1, Frame *frame2, std::vector<DMatch> *matches, SceneMap *map, bool checkBaseline)
+void SfMHelper::triangulatePoints(std::shared_ptr<Frame>frame1, std::shared_ptr<Frame>frame2, std::vector<DMatch> *matches, SceneMap *map, bool checkBaseline)
 {
 
     // check if baseline is big enough (compare distance between cameras with median map point depth in frame 2)
@@ -866,7 +866,7 @@ void SfMHelper::triangulatePoints(Frame *frame1, Frame *frame2, std::vector<DMat
         }
 
         // triangulate point
-        MapPoint *newMapPoint = new MapPoint(newPoint, frame1, (*matches)[i].queryIdx);
+        std::shared_ptr<MapPoint>newMapPoint = std::make_shared<MapPoint>(newPoint, frame1, (*matches)[i].queryIdx);
 
         // Add other frame as observation
         newMapPoint->addObservation(frame2, (*matches)[i].trainIdx);
@@ -885,7 +885,7 @@ void SfMHelper::triangulatePoints(Frame *frame1, Frame *frame2, std::vector<DMat
     // std::cout << "Sorted out: " << badCounter << " points of " << matches->size() << endl;
 }
 
-cv::Mat SfMHelper::getCVProjectionMatrix(Frame *frame)
+cv::Mat SfMHelper::getCVProjectionMatrix(std::shared_ptr<Frame>frame)
 {
 
     // OpenCv projection matrix for point triangulation needs to be 3x4
@@ -902,7 +902,7 @@ cv::Mat SfMHelper::getCVProjectionMatrix(Frame *frame)
 Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map)
 {
     // Get the key frames from the map
-    std::vector<Frame *> frames = map->getKeyFrames();
+    std::vector<std::shared_ptr<Frame>> frames = map->getKeyFrames();
     int nbOfPoses = frames.size();
     int nbOfPosesToUse = 1;
 
@@ -979,13 +979,13 @@ Eigen::Matrix4f SfMHelper::getPoseFromConstantSpeed(SceneMap *map)
     return predictedNextPose;
 }
 
-void SfMHelper::cullRecentMapPoints(Frame *currentFrame, SceneMap *map)
+void SfMHelper::cullRecentMapPoints(std::shared_ptr<Frame>currentFrame, SceneMap *map)
 {
-    std::vector<MapPoint *> updatedList;
+    std::vector<std::shared_ptr<MapPoint>> updatedList;
 
     for (int i = 0; i < m_recentlyAddedPoints.size(); i++)
     {
-        MapPoint *mapPoint = m_recentlyAddedPoints[i];
+        std::shared_ptr<MapPoint>mapPoint = m_recentlyAddedPoints[i];
 
         if (mapPoint->isInvalid())
         {
@@ -1010,28 +1010,28 @@ void SfMHelper::cullRecentMapPoints(Frame *currentFrame, SceneMap *map)
     m_recentlyAddedPoints = updatedList;
 }
 
-void SfMHelper::cullRedundantKeyframes(Frame *currentFrame, SceneMap *map)
+void SfMHelper::cullRedundantKeyframes(std::shared_ptr<Frame>currentFrame, SceneMap *map)
 {
     // cull frames which have over 90% associated mappoints that are observed by at least 3 other frames (within one octave interval).
-    std::vector<Frame *> neighbors = currentFrame->getAllCovisibilityFrames();
+    std::vector<std::shared_ptr<Frame>> neighbors = currentFrame->getAllCovisibilityFrames();
     int counter = 0;
     for (int i = 0; i < neighbors.size(); i++)
     {
-        Frame *frame = neighbors[i];
+        std::shared_ptr<Frame>frame = neighbors[i];
 
         if (frame->getID() == 0 || frame->getID() == 1)
         {
             continue;
         }
 
-        std::vector<MapPoint *> mapPoints = frame->getMapPoints();
+        std::vector<std::shared_ptr<MapPoint>> mapPoints = frame->getMapPoints();
 
         int numberRedundantMapPoints = 0;
         int numberMapPoints = 0;
 
         for (int j = 0; j < mapPoints.size(); j++)
         {
-            MapPoint *mapPoint = mapPoints[j];
+            std::shared_ptr<MapPoint>mapPoint = mapPoints[j];
 
             if (mapPoint)
             {
@@ -1044,12 +1044,12 @@ void SfMHelper::cullRedundantKeyframes(Frame *currentFrame, SceneMap *map)
 
                         int octave = frame->getKeypoint(j)->octave;
                         int numValidObservations = 0;
-                        std::map<Frame *, size_t> observingKeyframes = mapPoint->getObservingKeyframes();
+                        std::map<std::shared_ptr<Frame>, size_t> observingKeyframes = mapPoint->getObservingKeyframes();
 
                         for (auto it = observingKeyframes.begin(); it != observingKeyframes.end(); it++)
                         {
 
-                            Frame *observingFrame = it->first;
+                            std::shared_ptr<Frame>observingFrame = it->first;
 
                             if (observingFrame == frame)
                                 continue;
@@ -1098,7 +1098,7 @@ void SfMHelper::eraseOutlier(SceneMap* map, int currentFrameID)
             if (frames[i]->isOutlier(j))
             {
 
-                MapPoint* point = frames[i]->getMapPoint(j);
+                std::shared_ptr<MapPoint> point = frames[i]->getMapPoint(j);
                 if (point)
                 {
                     frames[i]->eraseAssociatedMapPoint(j);

@@ -2,12 +2,12 @@
 
 using namespace cv;
 
-Initializer::Initializer(Frame *refFrame, InitType type, SceneMap *sceneMap, SfMHelper *sfmHelper)
+Initializer::Initializer(std::shared_ptr<Frame>refFrame, InitType type, SceneMap *sceneMap, SfMHelper *sfmHelper)
 	: m_refFrame(refFrame), m_type(type), m_sceneMap(sceneMap), m_sfMHelper(sfmHelper)
 {
 }
 
-bool Initializer::initialize(Frame *currentFrame, std::vector<DMatch> matches)
+bool Initializer::initialize(std::shared_ptr<Frame>currentFrame, std::vector<DMatch> matches)
 {
 	bool success = false;
 
@@ -33,7 +33,7 @@ bool Initializer::initialize(Frame *currentFrame, std::vector<DMatch> matches)
 	return false;
 }
 
-bool Initializer::initWithGTDepth(Frame *currentFrame, std::vector<DMatch> matches)
+bool Initializer::initWithGTDepth(std::shared_ptr<Frame>currentFrame, std::vector<DMatch> matches)
 {
 	// initial pose is identity
 	// initalize dense map using detected features in refFrame and the corresponding GT depth values
@@ -66,7 +66,7 @@ bool Initializer::initWithGTDepth(Frame *currentFrame, std::vector<DMatch> match
 		Vector3f worldSpace = (pose * cameraSpace.homogeneous()).hnormalized();
 
 		// Create Map point and associate with frame
-		MapPoint *mapPoint = new MapPoint(worldSpace, m_refFrame, i);
+		std::shared_ptr<MapPoint>mapPoint = std::make_shared<MapPoint>(worldSpace, m_refFrame, i);
 		m_refFrame->addAssociatedMapPoint(i, mapPoint);
 
 		// Add to SceneMap
@@ -85,7 +85,7 @@ bool Initializer::initWithGTDepth(Frame *currentFrame, std::vector<DMatch> match
 		int refIndex = m.queryIdx;
 		int sourceIndex = m.trainIdx;
 
-		MapPoint *point = m_refFrame->getMapPoint(refIndex);
+		std::shared_ptr<MapPoint>point = m_refFrame->getMapPoint(refIndex);
 
 		if (point != nullptr)
 		{
@@ -129,7 +129,7 @@ bool Initializer::initWithGTDepth(Frame *currentFrame, std::vector<DMatch> match
 	return true;
 }
 
-bool Initializer::initPose(Frame *currentFrame, std::vector<DMatch> matches)
+bool Initializer::initPose(std::shared_ptr<Frame>currentFrame, std::vector<DMatch> matches)
 {
 	// Compute the relative pose between frame1 and frame2
 	Matrix4f relativePose;
@@ -160,7 +160,7 @@ bool Initializer::initPose(Frame *currentFrame, std::vector<DMatch> matches)
 	}
 }
 
-void Initializer::initMap(Frame *currentFrame, std::vector<DMatch> matches)
+void Initializer::initMap(std::shared_ptr<Frame>currentFrame, std::vector<DMatch> matches)
 {
 	// sort out outliers
 	std::vector<DMatch> triangulateMatches;

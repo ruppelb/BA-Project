@@ -61,7 +61,7 @@ void Visualizer::onRender()
 		m_viewer->removeAllShapes();
 
 		// gather data from sceneMap
-		vector<MapPoint *> map_points = m_map->getMapPoints();
+		vector<std::shared_ptr<MapPoint>> map_points = m_map->getMapPoints();
 
 		// clear inlier and outlier clouds
 		inlierCloud->clear();
@@ -79,7 +79,7 @@ void Visualizer::onRender()
 					// go through map of all observing frames for the map point and check if they are outliers
 					bool isOutlier = false;
 					for (auto& pair : (map_points[idx]->getObservingKeyframes())) {
-						Frame* frame = pair.first;
+						std::shared_ptr<Frame> frame = pair.first;
 						size_t indexInFrame = pair.second;
 						if (frame->isOutlier(indexInFrame))
 						{
@@ -122,7 +122,7 @@ void Visualizer::onRender()
 		}
 
 		// add cameras
-		vector<Frame *> keyFrames = m_map->getKeyFrames();
+		vector<std::shared_ptr<Frame>> keyFrames = m_map->getKeyFrames();
 		if (keyFrames.size() > 0)
 		{
 			int maxInd = keyFrames.back()->getID();

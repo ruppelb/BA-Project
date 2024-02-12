@@ -38,7 +38,6 @@ void printHelp()
 	std::cout << "  --local-ba -------------------------------------------- Set local bundle adjustment\n";
 	std::cout << "  --frames [number] ------------------------------------- Set the number of frames to process\n";
 	std::cout << "  --reconstruction-error -------------------------------- Compute reconstruction error. Make sure, you have Replica at the correct file path: ../../data/Replica/Replica/room0/.\n";
-	std::cout << "  --feature-type [harriscorner|shitomasi|surf] ---------- Set the feature detection type\n";
 	std::cout << "  --trajectory ------------------------------------------ Set if you want to save the trajectory to a file\n";
 	std::cout << "  --display-pointcloud ---------------------------------- Display the pointcloud in real time\n";
 	std::cout << "  --cull-frames ----------------------------------------- Cull frames\n";
@@ -46,13 +45,6 @@ void printHelp()
 
 int main(int argc, char *argv[])
 {
-
-	/*ReconstructionError reconError = ReconstructionError(); 
-	//calculating the reconstruction given two meshes 
-	double errorValue = reconError.computeErrorFromPLYFiles("../../data/replica_final_culled.ply", "../../data/Replica/room0_mesh.ply");
-	return 0; */
-
-
 	// Default values
 	InitType initType = Standard;
 	EstimationType estimation = BA;
@@ -64,12 +56,12 @@ int main(int argc, char *argv[])
 	std::string outputPath = "./";
 	bool localBA = false;
 	int processedFrames = 2000; // Default number of frames
-	bool computeReconstructionError = true;
+	bool computeReconstructionError = false;
 	std::string reconstructionErrorDatasetPath;
 	FeatureType featureType = FeatureType::SURF;
-	bool trajectory = true;
-	bool displayPointCloud = true;
-	bool cullFrames = true;
+	bool trajectory = false;
+	bool displayPointCloud = false;
+	bool cullFrames = false;
 
 	// Parse command-line arguments
 	for (int i = 1; i < argc; ++i)
@@ -155,19 +147,6 @@ int main(int argc, char *argv[])
 		{
 			computeReconstructionError = !computeReconstructionError;
  		}
-		else if (arg == "--feature-type" && i + 1 < argc)
-		{
-			auto it = featureTypeMap.find(argv[++i]);
-			if (it != featureTypeMap.end())
-			{
-				featureType = it->second;
-			}
-			else
-			{
-				std::cerr << "Unknown feature type: " << argv[i] << std::endl;
-				return 1;
-			}
-		}
 		else if (arg == "--trajectory")
 		{
 			trajectory = !trajectory;

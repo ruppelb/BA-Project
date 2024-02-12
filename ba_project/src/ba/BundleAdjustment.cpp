@@ -32,8 +32,8 @@ void BundleAdjustment::run()
 	}
 
 	// use new to make an object with dynamic storage duration regardless of the scope
-	Frame *initialFrame = nullptr;
-	Frame *lastFrame = nullptr;
+	std::shared_ptr<Frame>initialFrame = nullptr;
+	std::shared_ptr<Frame>lastFrame = nullptr;
 	Matrix4f lastLastPose = Matrix4f::Identity();
 
 	int frameCounter = -1;
@@ -76,8 +76,9 @@ void BundleAdjustment::run()
 			}
 			cv::waitKey();
 		}
-		Frame *currentFrame = new Frame(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor, frameCounter, sensor.getTimeStamp());
-
+		std::shared_ptr<Frame>currentFrame = std::make_shared<Frame>(colorImg, depthImg, sensor.getTrajectory(), sensor.getColorIntrinsics(), &featureProcessor, frameCounter, sensor.getTimeStamp());
+		currentFrame->init();
+		
 		if (!initialized)
 		{
 			if (!hasReferenceFrame)
@@ -102,8 +103,7 @@ void BundleAdjustment::run()
 
 				if (!initialized)
 				{
-					//cout << "Resetting Initializer" << endl;
-					delete initialFrame;
+					cout << "Resetting Initializer" << endl;
 					hasReferenceFrame = false;
 					frameCounter = -1;
 				}
@@ -124,10 +124,10 @@ void BundleAdjustment::run()
 		std::vector<DMatch> matches = featureProcessor.matchFeatures(lastFrame, currentFrame);
 
 		int associatedPoints = 0;
-		// Iterate through all matches to find existing 3D points and add references to new frame
+		// Iterate through all matches to find existing 3D points and add references to std::make_shared<Frame>
 		for (auto &match : matches)
 		{
-			MapPoint *mapPoint = lastFrame->getMapPoint(match.queryIdx);
+			std::shared_ptr<MapPoint>mapPoint = lastFrame->getMapPoint(match.queryIdx);
 			if (mapPoint && !lastFrame->isOutlier(match.queryIdx))
 			{
 				// Keypoint was already matched in previous frame, so 3D position exists
@@ -162,10 +162,10 @@ void BundleAdjustment::run()
 			std::vector<DMatch> triangulateMatches;
 			for (auto &match : matches)
 			{
-				MapPoint *mapPoint = lastFrame->getMapPoint(match.queryIdx);
+				std::shared_ptr<MapPoint>mapPoint = lastFrame->getMapPoint(match.queryIdx);
 				if (!mapPoint && !lastFrame->isOutlier(match.queryIdx))
 				{
-					// Match does not exist, so we need to create a new MapPoint and add it to both frames
+					// Match does not exist, so we need to create a std::make_shared<MapPoint> and add it to both frames
 					// Triangulate new 3D point
 					if (!lastFrame->isOutlier(match.queryIdx) && !currentFrame->isOutlier(match.trainIdx))
 					{
@@ -230,8 +230,8 @@ void BundleAdjustment::run()
 	// print out and calculate difference between all relative poses
 	for (int i = 1; i < map->getKeyFrameCount(); i++)
 	{
-		Frame *kf = map->getKeyFrames()[i];
-		Frame *kf_before = map->getKeyFrames()[i - 1];
+		std::shared_ptr<Frame>kf = map->getKeyFrames()[i];
+		std::shared_ptr<Frame>kf_before = map->getKeyFrames()[i - 1];
 		// cout << "pose \n" << kf->getPose() << endl << "gtpose \n" << kf->getGTPose() << endl;
 		Matrix4f relpose = (kf_before->getPose().inverse() * kf->getPose());
 		Matrix4f relGTpose = (kf_before->getGTPose().inverse() * kf->getGTPose());
@@ -248,7 +248,7 @@ void BundleAdjustment::run()
 			return;
 		for (int i = 0; i < map->getKeyFrameCount(); i++)
 		{
-			Frame *cur = map->getKeyFrames()[i];
+			std::shared_ptr<Frame>cur = map->getKeyFrames()[i];
 			Matrix4f pose = cur->getPose().inverse();
 			Matrix3f Rot = pose.block(0, 0, 3, 3);
 			// camera center
@@ -282,13 +282,13 @@ void BundleAdjustment::runLocalBA(int currentFrameID)
 		localMap->addKeyFrame(map->getKeyFrames()[i]);
 	}
 	// also get the associated map points put dont add duplicates
-	std::vector<MapPoint *> localMapPoints;
+	std::vector<std::shared_ptr<MapPoint>> localMapPoints;
 	for (int i = 0; i < localMap->getKeyFrameCount(); i++)
 	{
-		Frame *kf = localMap->getKeyFrames()[i];
+		std::shared_ptr<Frame>kf = localMap->getKeyFrames()[i];
 		for (int j = 0; j < kf->getMapPoints().size(); j++)
 		{
-			MapPoint *mp = kf->getMapPoints()[j];
+			std::shared_ptr<MapPoint>mp = kf->getMapPoints()[j];
 			if (std::find(localMapPoints.begin(), localMapPoints.end(), mp) == localMapPoints.end())
 			{
 				localMapPoints.push_back(mp);

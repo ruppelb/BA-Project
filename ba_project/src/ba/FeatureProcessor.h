@@ -38,19 +38,19 @@ public:
 	bool init(FeatureType type, bool drawMatches, bool drawFeatures = false);
 
 	// Preprocess the frame
-	void preprocessFrame(Frame *frame);
+	void preprocessFrame(std::shared_ptr<Frame>frame);
 
 	// Detect features between frames and return the matches
-	vector<cv::DMatch> matchFeatures(Frame *frame1, Frame *frame2, float ratioThresh = 0.7f);
+	vector<cv::DMatch> matchFeatures(std::shared_ptr<Frame>frame1, std::shared_ptr<Frame>frame2, float ratioThresh = 0.7f);
 
 	// Detect features in the frame
-	void detectFeatures(Frame *frame);
+	void detectFeatures(std::shared_ptr<Frame>frame);
 
-	void harrisCorner(Frame *frame);
+	void harrisCorner(std::shared_ptr<Frame>frame);
 
-	void shiTomasi(Frame *frame);
+	void shiTomasi(std::shared_ptr<Frame>frame);
 
-	void surf(Frame *frame);
+	void surf(std::shared_ptr<Frame>frame);
 
 private:
 	FeatureType m_featureType = SURF;

@@ -218,7 +218,7 @@ protected:
     unsigned m_nIterations;
     unsigned m_nMaxItPerBA;
 
-    void pruneCorrespondences(Frame *frame, bool considerOutlier = true);
+    void pruneCorrespondences(std::shared_ptr<Frame>frame, bool considerOutlier = true);
     void configureSolver(ceres::Solver::Options &options);
 };
 
@@ -233,8 +233,8 @@ public:
     void optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool eraseOutliers, int currentFrameID);
 
 private:
-    void prepareConstraints(const std::vector<Frame *> &frames, const std::vector<MapPoint *> &points,
-                            ceres::Problem &problem, std::vector<Matrix<double, 3, 4>> &optimizedExtr, std::map<MapPoint *, Vector3d> &optimizedPoints) const;
+    void prepareConstraints(const std::vector<std::shared_ptr<Frame>> &frames, const std::vector<std::shared_ptr<MapPoint>> &points,
+                            ceres::Problem &problem, std::vector<Matrix<double, 3, 4>> &optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d> &optimizedPoints) const;
 };
 
 /**
@@ -248,8 +248,8 @@ public:
     void optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool eraseOutliers, int currentFrameID);
 
 private:
-    void prepareConstraints(const std::vector<Frame *> &frames, const std::vector<MapPoint *> &points,
-                            ceres::Problem &problem, std::vector<Matrix<double, 6, 1>> &optimizedExtr, std::map<MapPoint *, Vector3d> &optimizedPoints) const;
+    void prepareConstraints(const std::vector<std::shared_ptr<Frame>> &frames, const std::vector<std::shared_ptr<MapPoint>> &points,
+                            ceres::Problem &problem, std::vector<Matrix<double, 6, 1>> &optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d> &optimizedPoints) const;
 };
 
 class MotionOnlyBAOptimizer : public BAOptimizer
@@ -257,11 +257,11 @@ class MotionOnlyBAOptimizer : public BAOptimizer
 public:
     MotionOnlyBAOptimizer() {}
 
-    void optimizeCameraPose(Frame *frame);
+    void optimizeCameraPose(std::shared_ptr<Frame>frame);
 
 private:
-    void prepareConstraints(Frame *frame, const std::vector<MapPoint *> &points, bool useHuberLoss,
-                            ceres::Problem &problem, Matrix<double, 3, 4> &optimizedExtr, std::map<MapPoint *, Vector3d> &optimizedPoints) const;
+    void prepareConstraints(std::shared_ptr<Frame>frame, const std::vector<std::shared_ptr<MapPoint>> &points, bool useHuberLoss,
+                            ceres::Problem &problem, Matrix<double, 3, 4> &optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d> &optimizedPoints) const;
 };
 
 class MotionOnlyBAOptimizerAngles : public BAOptimizer
@@ -269,9 +269,9 @@ class MotionOnlyBAOptimizerAngles : public BAOptimizer
 public:
     MotionOnlyBAOptimizerAngles() {}
 
-    void optimizeCameraPose(Frame *frame);
+    void optimizeCameraPose(std::shared_ptr<Frame>frame);
 
 private:
-    void prepareConstraints(Frame *frame, const std::vector<MapPoint *> &points,
-                            bool useHuberLoss, ceres::Problem &problem, Matrix<double, 6, 1> &optimizedExtr, std::map<MapPoint *, Vector3d> &optimizedPoints) const;
+    void prepareConstraints(std::shared_ptr<Frame>frame, const std::vector<std::shared_ptr<MapPoint>> &points,
+                            bool useHuberLoss, ceres::Problem &problem, Matrix<double, 6, 1> &optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d> &optimizedPoints) const;
 };

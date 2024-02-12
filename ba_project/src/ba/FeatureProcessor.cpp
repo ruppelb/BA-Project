@@ -23,7 +23,7 @@ bool FeatureProcessor::init(FeatureType type, bool drawMatches, bool drawFeature
 	return true;
 }
 
-void FeatureProcessor::preprocessFrame(Frame *frame)
+void FeatureProcessor::preprocessFrame(std::shared_ptr<Frame>frame)
 {
 	// convert to RGB
 	cv::Mat cvt;
@@ -36,7 +36,7 @@ void FeatureProcessor::preprocessFrame(Frame *frame)
 	frame->setColor(cvt);
 }
 
-vector<cv::DMatch> FeatureProcessor::matchFeatures(Frame *frame1, Frame *frame2, float ratioThresh)
+vector<cv::DMatch> FeatureProcessor::matchFeatures(std::shared_ptr<Frame>frame1, std::shared_ptr<Frame>frame2, float ratioThresh)
 {
 	// We don't have descriptors for corner methods yet, so skip corners for now
 	if (m_featureType == HarrisCorner || m_featureType == ShiTomasi)
@@ -94,7 +94,7 @@ vector<cv::DMatch> FeatureProcessor::matchFeatures(Frame *frame1, Frame *frame2,
 	}
 }
 
-void FeatureProcessor::detectFeatures(Frame *frame)
+void FeatureProcessor::detectFeatures(std::shared_ptr<Frame>frame)
 {
 
 	preprocessFrame(frame);
@@ -115,7 +115,7 @@ void FeatureProcessor::detectFeatures(Frame *frame)
 	}
 }
 
-void FeatureProcessor::harrisCorner(Frame *frame)
+void FeatureProcessor::harrisCorner(std::shared_ptr<Frame>frame)
 {
 	int thresh = 240;
 
@@ -155,7 +155,7 @@ void FeatureProcessor::harrisCorner(Frame *frame)
 	}
 }
 
-void FeatureProcessor::shiTomasi(Frame *frame)
+void FeatureProcessor::shiTomasi(std::shared_ptr<Frame>frame)
 {
 	int maxCorners = 10;
 
@@ -210,7 +210,7 @@ void FeatureProcessor::shiTomasi(Frame *frame)
 	}
 }
 
-void FeatureProcessor::surf(Frame *frame)
+void FeatureProcessor::surf(std::shared_ptr<Frame>frame)
 {
 
 	//-- Step 1: Detect the keypoints using SURF Detector and create descriptors

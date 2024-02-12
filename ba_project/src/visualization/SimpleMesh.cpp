@@ -7,7 +7,7 @@
 
 void SimpleMesh::createMesh(SceneMap *map)
 {
-	vector<MapPoint *> map_points = map->getMapPoints();
+	vector<std::shared_ptr<MapPoint>> map_points = map->getMapPoints();
 	int map_size = map_points.size();
 	// m_vertices.resize(map_size);
 	int countZero = 0;
@@ -23,7 +23,7 @@ void SimpleMesh::createMesh(SceneMap *map)
 		bool isOutlier = false;
 		for (auto &pair : (map_points[idx]->getObservingKeyframes()))
 		{
-			Frame *frame = pair.first;
+			std::shared_ptr<Frame>frame = pair.first;
 			size_t indexInFrame = pair.second;
 			if (frame->isOutlier(indexInFrame))
 			{
@@ -489,9 +489,9 @@ void SimpleMesh::createMeshFromPoisson()
 	cout << "#Faces added: " << countFaces << endl;
 }
 
-Vector4uc SimpleMesh::getColorForMapPoint(MapPoint *mapPoint)
+Vector4uc SimpleMesh::getColorForMapPoint(std::shared_ptr<MapPoint>mapPoint)
 {
-	Frame *frame = mapPoint->getReferenceFrame();
+	std::shared_ptr<Frame>frame = mapPoint->getReferenceFrame();
 	// Get the 2D keypoint position for this map point in the frame
 	Vector2f keypointPosition = mapPoint->getCorresponding2DKeyPointPosition(frame);
 

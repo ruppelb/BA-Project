@@ -9,10 +9,11 @@
 #include "MapPoint.h"
 #include "opencv2/core.hpp"
 #include <opencv2/core/eigen.hpp>
+#include <memory.h>
 
 using namespace std;
 
-class Frame
+class Frame : public std::enable_shared_from_this<Frame>
 {
 public:
 	Frame(cv::Mat color, cv::Mat depth, Matrix4f gtPose, Matrix3f intrinsics, FeatureProcessor *fp, int FrameID, const double timeStamp);
@@ -23,16 +24,16 @@ public:
 	void setDescriptors(cv::Mat descriptors);
 	void setKeypoints(vector<cv::KeyPoint> keypoints);
 	void setCorners(vector<cv::Point2f> corners);
-	void setMapPoints(std::vector<MapPoint *> mappoints);
-	void addAssociatedMapPoint(int index, MapPoint *mapPoint);
+	void setMapPoints(std::vector<std::shared_ptr<MapPoint>> mappoints);
+	void addAssociatedMapPoint(int index, std::shared_ptr<MapPoint>mapPoint);
 	void eraseAssociatedMapPoint(int index);
 	void setOutlier(int index);
 	void setInlier(int index);
 	Matrix4f getPose();
 	Matrix4f getGTPose();
 	bool hasValidPose();
-	std::vector<MapPoint *> getMapPoints();
-	MapPoint *getMapPoint(int index);
+	std::vector<std::shared_ptr<MapPoint>> getMapPoints();
+	std::shared_ptr<MapPoint>getMapPoint(int index);
 	cv::Mat getColor();
 	cv::Mat getDepth();
 	Matrix3f getIntrinsics();
@@ -49,11 +50,12 @@ public:
 	int getHeight();
 	int getWidth();
 
-	void addCovisibilityFrame(Frame *frame, const int &weight);
-	void removeCovisibilityFrame(Frame *frame);
+	void addCovisibilityFrame(std::shared_ptr<Frame>frame, const int &weight);
+	void removeCovisibilityFrame(std::shared_ptr<Frame>frame);
 	void updateCovisibilityGraph();
-	std::vector<Frame *> getBestCovisibilityFrames(int n);
-	std::vector<Frame *> getAllCovisibilityFrames();
+	std::vector<std::shared_ptr<Frame>> getBestCovisibilityFrames(int n);
+	std::vector<std::shared_ptr<Frame>> getAllCovisibilityFrames();
+	void init(); // initialize frame
 
 	float getMedianMapPointDepth();
 
@@ -79,14 +81,14 @@ private:
 	cv::Mat m_descriptors;
 	// indexes from keypoint and mapPoints should be connected
 	vector<cv::KeyPoint> m_keypoints;
-	vector<MapPoint *> m_mapPoints;
+	vector<std::shared_ptr<MapPoint>> m_mapPoints;
 	std::vector<bool> m_outlier;
 
 	Matrix4f m_pose;
 	bool m_validPose = false;
 
-	std::map<Frame *, int> m_covisibilityWeights;
-	std::vector<Frame *> m_orderedCovisibilityFrames;
+	std::map<std::shared_ptr<Frame>, int> m_covisibilityWeights;
+	std::vector<std::shared_ptr<Frame>> m_orderedCovisibilityFrames;
 	// std::vector<int> m_orderedCovisibilityWeights;
 
 	// for corner detectors

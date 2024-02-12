@@ -3,7 +3,7 @@
 using namespace cv;
 
 // the same functions for all Opimizers
-void BAOptimizer::pruneCorrespondences(Frame *frame, bool considerOutlier)
+void BAOptimizer::pruneCorrespondences(std::shared_ptr<Frame>frame, bool considerOutlier)
 {
 
     int keypointCount = frame->getKeypointCount();
@@ -16,7 +16,7 @@ void BAOptimizer::pruneCorrespondences(Frame *frame, bool considerOutlier)
     for (int i = 0; i < keypointCount; i++)
     {
         KeyPoint *keyPoint = frame->getKeypoint(i);
-        MapPoint *mapPoint = frame->getMapPoint(i);
+        std::shared_ptr<MapPoint>mapPoint = frame->getMapPoint(i);
 
         if (considerOutlier || !frame->isOutlier(i))
         {
@@ -97,7 +97,7 @@ void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool
     auto points = optimizedMap->getMapPoints();
 
     std::vector<Matrix<double, 3, 4>> optimizedExtr = std::vector<Matrix<double, 3, 4>>(frames.size());
-    std::map<MapPoint *, Vector3d> optimizedPoints;
+    std::map<std::shared_ptr<MapPoint>, Vector3d> optimizedPoints;
 
     // Prepare BA constraints.
     ceres::Problem problem;
@@ -157,7 +157,7 @@ void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool
     }
 }
 
-void GlobalBAOptimizer::prepareConstraints(const std::vector<Frame *> &frames, const std::vector<MapPoint *> &points, ceres::Problem &problem, std::vector<Matrix<double, 3, 4>> &optimizedExtr, std::map<MapPoint *, Vector3d> &optimizedPoints) const
+void GlobalBAOptimizer::prepareConstraints(const std::vector<std::shared_ptr<Frame>> &frames, const std::vector<std::shared_ptr<MapPoint>> &points, ceres::Problem &problem, std::vector<Matrix<double, 3, 4>> &optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d> &optimizedPoints) const
 {
 
     for (int i = 0; i < points.size(); ++i)
@@ -221,7 +221,7 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap *optimizedMap
     {
 
         std::vector<Matrix<double, 6, 1>> optimizedExtr = std::vector<Matrix<double, 6, 1>>(frames.size());
-        std::map<MapPoint *, Vector3d> optimizedPoints;
+        std::map<std::shared_ptr<MapPoint>, Vector3d> optimizedPoints;
 
         // Prepare BA constraints.
         ceres::Problem problem;
@@ -274,7 +274,7 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap *optimizedMap
         SfMHelper::getInstance()->eraseOutlier(optimizedMap, currentFrameID);
     }
 }
-void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<Frame *> &frames, const std::vector<MapPoint *> &points, ceres::Problem &problem, std::vector<Matrix<double, 6, 1>> &optimizedExtr, std::map<MapPoint *, Vector3d> &optimizedPoints) const
+void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<std::shared_ptr<Frame>> &frames, const std::vector<std::shared_ptr<MapPoint>> &points, ceres::Problem &problem, std::vector<Matrix<double, 6, 1>> &optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d> &optimizedPoints) const
 {
 
     for (int i = 0; i < points.size(); ++i)
@@ -331,7 +331,7 @@ void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<Frame *> &fra
 }
 
 // MotionOnlyBAOptimizer that optimizes only the camera poses and the mappoints are fixed
-void MotionOnlyBAOptimizer::optimizeCameraPose(Frame *frame)
+void MotionOnlyBAOptimizer::optimizeCameraPose(std::shared_ptr<Frame>frame)
 {
 
     auto points = frame->getMapPoints();
@@ -340,7 +340,7 @@ void MotionOnlyBAOptimizer::optimizeCameraPose(Frame *frame)
     {
 
         Matrix<double, 3, 4> optimizedExtr;
-        std::map<MapPoint *, Vector3d> optimizedPoints;
+        std::map<std::shared_ptr<MapPoint>, Vector3d> optimizedPoints;
 
         // Prepare BA constraints
 
@@ -377,7 +377,7 @@ void MotionOnlyBAOptimizer::optimizeCameraPose(Frame *frame)
     }
 }
 
-void MotionOnlyBAOptimizer::prepareConstraints(Frame *frame, const std::vector<MapPoint *> &points, bool useHuberLoss, ceres::Problem &problem, Matrix<double, 3, 4> &optimizedExtr, std::map<MapPoint *, Vector3d> &optimizedPoints) const
+void MotionOnlyBAOptimizer::prepareConstraints(std::shared_ptr<Frame>frame, const std::vector<std::shared_ptr<MapPoint>> &points, bool useHuberLoss, ceres::Problem &problem, Matrix<double, 3, 4> &optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d> &optimizedPoints) const
 {
 
     optimizedExtr = frame->getPose().inverse().cast<double>().block(0, 0, 3, 4);
@@ -412,7 +412,7 @@ void MotionOnlyBAOptimizer::prepareConstraints(Frame *frame, const std::vector<M
 }
 
 // MotionOnlyBAOptimizerAngles that optimizes only the camera poses with angles and the mappoints are fixed
-void MotionOnlyBAOptimizerAngles::optimizeCameraPose(Frame *frame)
+void MotionOnlyBAOptimizerAngles::optimizeCameraPose(std::shared_ptr<Frame>frame)
 {
 
     auto points = frame->getMapPoints();
@@ -421,7 +421,7 @@ void MotionOnlyBAOptimizerAngles::optimizeCameraPose(Frame *frame)
     {
 
         Matrix<double, 6, 1> optimizedExtr;
-        std::map<MapPoint *, Vector3d> optimizedPoints;
+        std::map<std::shared_ptr<MapPoint>, Vector3d> optimizedPoints;
 
         // Prepare BA constraints
 
@@ -454,7 +454,7 @@ void MotionOnlyBAOptimizerAngles::optimizeCameraPose(Frame *frame)
     }
 }
 
-void MotionOnlyBAOptimizerAngles::prepareConstraints(Frame *frame, const std::vector<MapPoint *> &points, bool useHuberLoss, ceres::Problem &problem, Matrix<double, 6, 1> &optimizedExtr, std::map<MapPoint *, Vector3d> &optimizedPoints) const
+void MotionOnlyBAOptimizerAngles::prepareConstraints(std::shared_ptr<Frame>frame, const std::vector<std::shared_ptr<MapPoint>> &points, bool useHuberLoss, ceres::Problem &problem, Matrix<double, 6, 1> &optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d> &optimizedPoints) const
 {
 
     Matrix4f pose = frame->getPose().inverse();

@@ -24,9 +24,9 @@ protected:
     SceneMap* CreateMockPointCloud1() {
         SceneMap *sceneMap = new SceneMap();
 
-        sceneMap->addMapPoint(new MapPoint(Vector3f(0.0, 0.0, 0.0), nullptr, 0)); 
-        sceneMap->addMapPoint(new MapPoint(Vector3f(1.0, 0.0, 0.0), nullptr, 1));
-        sceneMap->addMapPoint(new MapPoint(Vector3f(0.0, 1.0, 0.0), nullptr, 2));
+        sceneMap->addMapPoint(std::make_shared<MapPoint>(Vector3f(0.0, 0.0, 0.0), nullptr, 0)); 
+        sceneMap->addMapPoint(std::make_shared<MapPoint>(Vector3f(1.0, 0.0, 0.0), nullptr, 1));
+        sceneMap->addMapPoint(std::make_shared<MapPoint>(Vector3f(0.0, 1.0, 0.0), nullptr, 2));
 
         return sceneMap;
     }
@@ -34,9 +34,9 @@ protected:
     SceneMap* CreateMockPointCloud2() {
         SceneMap *sceneMap = new SceneMap();
 
-        sceneMap->addMapPoint(new MapPoint(Vector3f(0.1, 0.1, 0.0), nullptr, 0)); 
-        sceneMap->addMapPoint(new MapPoint(Vector3f(1.1, 0.1, 0.0), nullptr, 1));
-        sceneMap->addMapPoint(new MapPoint(Vector3f(0.1, 1.1, 0.0), nullptr, 2));
+        sceneMap->addMapPoint(std::make_shared<MapPoint>(Vector3f(0.1, 0.1, 0.0), nullptr, 0)); 
+        sceneMap->addMapPoint(std::make_shared<MapPoint>(Vector3f(1.1, 0.1, 0.0), nullptr, 1));
+        sceneMap->addMapPoint(std::make_shared<MapPoint>(Vector3f(0.1, 1.1, 0.0), nullptr, 2));
 
         return sceneMap;
     }

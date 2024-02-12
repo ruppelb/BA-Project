@@ -4,49 +4,50 @@
 #include <vector>
 #include "../utils/Eigen.h"
 #include <opencv2/core.hpp>
+#include <memory.h>
 
 // remove circular dependency
 class Frame;
 
 using namespace std;
 
-class MapPoint
+class MapPoint : public std::enable_shared_from_this<MapPoint>
 {
 public:
-	MapPoint(Vector3f worldPosition, Frame *observingFrame, size_t indexInFrame);
+	MapPoint(Vector3f worldPosition, std::shared_ptr<Frame>observingFrame, size_t indexInFrame);
 
-	Vector2f getCorresponding2DKeyPointPosition(Frame *frame);
+	Vector2f getCorresponding2DKeyPointPosition(std::shared_ptr<Frame>frame);
 
 	Vector3f getPosition();
 	void setPosition(Vector3f position);
 
-	void addObservation(Frame *observingFrame, size_t index);
+	void addObservation(std::shared_ptr<Frame>observingFrame, size_t index);
 
-	void addObservationFast(Frame *observingFrame, size_t index);
+	void addObservationFast(std::shared_ptr<Frame>observingFrame, size_t index);
 
-	void replaceObservation(Frame *observingFrame, size_t index);
+	void replaceObservation(std::shared_ptr<Frame>observingFrame, size_t index);
 
-	void removeObservation(Frame *frame);
+	void removeObservation(std::shared_ptr<Frame>frame);
 
 	Vector3f getViewingDirection();
 
 	cv::Mat getDescriptor();
 
-	std::map<Frame *, size_t> getObservingKeyframes();
+	std::map<std::shared_ptr<Frame>, size_t> getObservingKeyframes();
 
 	int getNumObserved();
 
-	bool fuse(MapPoint *other);
+	bool fuse(std::shared_ptr<MapPoint>other);
 
 	void computeViewingDirection();
 
 	void computeDescriptor();
 
-	bool isObservedBy(Frame *frame);
+	bool isObservedBy(std::shared_ptr<Frame>frame);
 
-	int getObservedIndex(Frame *frame);
+	int getObservedIndex(std::shared_ptr<Frame>frame);
 
-	Frame *getReferenceFrame();
+	std::shared_ptr<Frame>getReferenceFrame();
 
 	Vector4uc getReferenceColor();
 
@@ -67,11 +68,11 @@ private:
 
 	Vector3f m_worldPosition;
 	Vector3f m_viewingDirection;
-	std::map<Frame *, size_t> m_observingKeyframes; // the (value, size_t) should be the index in the mapPoint list for the (key as) keyFrame
+	std::map<std::shared_ptr<Frame>, size_t> m_observingKeyframes; // the (value, size_t) should be the index in the mapPoint list for the (key as) keyFrame
 	Vector4uc m_referenceColor;
 
 	cv::Mat m_descriptor;
-	Frame *m_referenceKeyframe;
+	std::shared_ptr<Frame>m_referenceKeyframe;
 	int m_referenceIndex;
 	std::mutex m_pointMutex;
 

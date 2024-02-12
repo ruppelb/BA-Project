@@ -275,3 +275,15 @@ private:
     void prepareConstraints(std::shared_ptr<Frame>frame, const std::vector<std::shared_ptr<MapPoint>> &points,
                             bool useHuberLoss, ceres::Problem &problem, Matrix<double, 6, 1> &optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d> &optimizedPoints) const;
 };
+
+class LocalBAOptimizerAngles : public BAOptimizer
+{
+public:
+    LocalBAOptimizerAngles() {}
+
+    void optimizeCamerasAndMapPoints(SceneMap* optimizedMap, std::shared_ptr<Frame> currentFrame, bool eraseOutliers);
+
+private:
+    void prepareConstraints(const std::vector<std::shared_ptr<Frame>>& localFrames, const std::vector<std::shared_ptr<Frame>>& fixedFrames, const std::vector<std::shared_ptr<MapPoint>>& points,
+        ceres::Problem& problem, std::vector<Matrix<double, 6, 1>>& optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d>& optimizedPoints) const;
+};

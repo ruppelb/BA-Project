@@ -29,6 +29,7 @@ private:
     SimpleMesh *mesh;
     SceneMap *map;
     GlobalBAOptimizerAngles *optimizer;
+    LocalBAOptimizerAngles* localOptimizer;
     std::string datasetPath;
     DatasetName datasetName;
     std::string outputPath;
@@ -39,14 +40,12 @@ private:
     bool displayPointCloud;
     bool cullFrames;
 
-    // Run local bundle adjustment by selecting keyframes and only optimizing the selected keyframes
-    void runLocalBA(int currentFrameID);
-
 public:
     BundleAdjustment(FeatureType featureType, InitType initType, EstimationType estimation, FacesType facesType, std::string datasetPath, DatasetName datasetName, std::string outputPath, bool localBA, int processedFrames, bool trajectory, bool displayPointCloud, bool cullFrames) : featureType(featureType), initType(initType), estimation(estimation), facesType(facesType), datasetPath(datasetPath), datasetName(datasetName), outputPath(outputPath), localBA(localBA), processedFrames(processedFrames), trajectory(trajectory), displayPointCloud(displayPointCloud), cullFrames(cullFrames)
     {
         // create scene map
         optimizer = new GlobalBAOptimizerAngles();
+        localOptimizer = new LocalBAOptimizerAngles();
         map = new SceneMap();
         sfmHelper = SfMHelper::getInstance();
         sfmHelper->setPoseEstimationType(estimation);
@@ -60,6 +59,7 @@ public:
         delete initializer;
         delete mesh;
         delete optimizer;
+        delete localOptimizer;
     };
 
     // Get the scene map

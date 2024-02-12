@@ -496,3 +496,201 @@ void MotionOnlyBAOptimizerAngles::prepareConstraints(std::shared_ptr<Frame>frame
         }
     }
 }
+
+void LocalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap, std::shared_ptr<Frame> currentFrame, bool eraseOutliers)
+{
+    //get ten best covisible frames of current frame
+    std::vector<std::shared_ptr<Frame>> localFrames;
+    std::vector<std::shared_ptr<MapPoint>> localMapPoints;
+    std::vector<std::shared_ptr<Frame>> fixedFrames;
+
+    // get best covisibility frames
+    std::vector<std::shared_ptr<Frame>> covisibleFrames = currentFrame->getBestCovisibilityFrames(10);
+    localFrames.insert(localFrames.begin(), covisibleFrames.begin(), covisibleFrames.end());
+    localFrames.push_back(currentFrame);
+
+    //accumulate distinct local mapPoints
+    for (int i = 0; i < localFrames.size(); i++)
+    {
+        std::vector<std::shared_ptr<MapPoint>> cMapPoints = localFrames[i]->getMapPoints();
+
+        for (int j = 0; j < cMapPoints.size(); j++)
+        {
+            std::shared_ptr<MapPoint> localMapPoint = cMapPoints[j];
+
+            if (localMapPoint && !localFrames[i]->isOutlier(j) && !localMapPoint->isInvalid()) {
+                if (std::find(localMapPoints.begin(), localMapPoints.end(), localMapPoint) == localMapPoints.end())
+                {
+                    // insert to
+                    localMapPoints.push_back(localMapPoint);
+                }
+            }
+        }
+    }
+
+    //additionally add frames observing the distinct mapPoints but are not optimized to add more constraint
+    for (int i = 0; i < localMapPoints.size(); i++)
+    {
+        std::map<std::shared_ptr<Frame>, size_t> observingFrames = localMapPoints[i]->getObservingKeyframes();
+
+        for (auto it = observingFrames.begin(); it != observingFrames.end(); it++)
+        {
+            if (!it->first->isOutlier(it->second)) {
+                if (std::find(localFrames.begin(), localFrames.end(), it->first) == localFrames.end()) {
+                    if (std::find(fixedFrames.begin(), fixedFrames.end(), it->first) == fixedFrames.end()) {
+                        fixedFrames.push_back(it->first);
+                    }
+                }
+            }
+        }
+    }
+
+    for (int i = 0; i < m_nIterations; ++i)
+    {
+
+        std::vector<Matrix<double, 6, 1>> optimizedExtr = std::vector<Matrix<double, 6, 1>>(localFrames.size());
+        std::map<std::shared_ptr<MapPoint>, Vector3d> optimizedPoints;
+
+        // Prepare BA constraints.
+        ceres::Problem problem;
+        prepareConstraints(localFrames, fixedFrames, localMapPoints, problem, optimizedExtr, optimizedPoints);
+
+        // Configure options for the solver.
+        ceres::Solver::Options options;
+        configureSolver(options);
+
+        //std::cout << "Global BA with " << optimizedExtr.size() << " poses and " << optimizedPoints.size() << " map points." << endl;
+
+        //std::cout << "BA iteration " << i << " of " << m_nIterations << std::endl;
+        clock_t begin = clock();
+        // Run the solver (for one iteration).
+        ceres::Solver::Summary summary;
+        ceres::Solve(options, &problem, &summary);
+        //std::cout << summary.BriefReport() << std::endl;
+        // std::cout << summary.FullReport() << std::endl;
+
+        clock_t end = clock();
+        double elapsedSecs = double(end - begin) / CLOCKS_PER_SEC;
+        //std::cout << "BAOptimization iteration completed in " << elapsedSecs << " seconds." << std::endl;
+
+        // Store result from optimizedPoses and optimizedPoints to the optimized SceneMap
+        // for all mappoints from the original scenemap update thir position
+        for (int i = 0; i < localMapPoints.size(); ++i)
+        {
+            auto mappoint = localMapPoints[i];
+
+            Vector3f optPointPos = optimizedPoints.find(mappoint)->second.cast<float>();
+            mappoint->setPosition(optPointPos);
+        }
+        // for all frames/cameras update their pose (assuming the same indexes in m_keyframes and optimizedPoses)
+        for (int i = 0; i < localFrames.size(); ++i)
+        {
+            Matrix4f newExtr = Matrix4f::Identity();
+            Matrix<double, 3, 3> newRot;
+            ceres::AngleAxisToRotationMatrix(optimizedExtr[i].block(0, 0, 3, 1).data(), newRot.data());
+            newExtr.block(0, 0, 3, 3) = newRot.cast<float>();
+            newExtr.block(0, 3, 3, 1) = optimizedExtr[i].block(3, 0, 3, 1).cast<float>();
+            localFrames.at(i)->setPose(newExtr.inverse());
+
+            // remove outlier from all frames
+            pruneCorrespondences(localFrames.at(i), false);
+        }
+
+        for (int i = 0; i < fixedFrames.size(); i++) {
+            pruneCorrespondences(fixedFrames[i], false);
+        }
+    }
+
+    if (eraseOutliers)
+    {
+        SfMHelper::getInstance()->eraseOutlier(optimizedMap, currentFrame->getID());
+    }
+}
+
+void LocalBAOptimizerAngles::prepareConstraints(const std::vector<std::shared_ptr<Frame>>& localFrames, const std::vector<std::shared_ptr<Frame>>& fixedFrames, const std::vector<std::shared_ptr<MapPoint>>& points, ceres::Problem& problem, std::vector<Matrix<double, 6, 1>>& optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d>& optimizedPoints) const
+{
+
+    for (int i = 0; i < points.size(); ++i)
+    {
+        auto point = points[i];
+
+        Vector3d position = Vector3d(point->getPosition().cast<double>());
+
+        optimizedPoints.insert(std::make_pair(point, position));
+    }
+
+    for (int i = 0; i < localFrames.size(); ++i)
+    {
+        auto frame = localFrames[i];
+        auto visibleMapPoints = frame->getMapPoints();
+
+        Matrix4f extr = frame->getPose().inverse();
+        Matrix<double, 3, 3> rotmd = extr.block(0, 0, 3, 3).cast<double>();
+        ceres::RotationMatrixToAngleAxis(rotmd.data(), optimizedExtr[i].data());
+        optimizedExtr[i].block(3, 0, 3, 1) = extr.block(0, 3, 3, 1).cast<double>();
+
+        for (int j = 0; j < visibleMapPoints.size(); ++j)
+        {
+            auto mapPoint = visibleMapPoints.at(j);
+
+            // only process mappoints that were properly associated with keypoints and skip outliers
+            if (mapPoint != nullptr && !frame->isOutlier(j))
+            {
+
+                Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
+
+                // loss function (soft selection)
+                auto loss_function = new ceres::HuberLoss(sqrt(5.991));
+
+                //don't optimize pose for keyframe 0 since it is our world anchor
+                if (frame->getID() == 0) {
+                    ceres::CostFunction* cost_function = PointOnlyReprojectionError::Create(keypointPos, extr, frame->getIntrinsics());
+
+                    problem.AddResidualBlock(cost_function,
+                        loss_function,
+                        (optimizedPoints.find(mapPoint)->second).data());
+                }
+                else {
+                    ceres::CostFunction* cost_function = AngleReprojectionError::Create(keypointPos, frame->getIntrinsics());
+
+                    problem.AddResidualBlock(cost_function,
+                        loss_function,
+                        optimizedExtr[i].data(),
+                        (optimizedPoints.find(mapPoint)->second).data());
+                }
+            }
+        }
+    }
+
+    
+    for (int i = 0; i < fixedFrames.size(); ++i)
+    {
+        auto frame = fixedFrames[i];
+        auto visibleMapPoints = frame->getMapPoints();
+
+        for (int j = 0; j < visibleMapPoints.size(); ++j)
+        {
+            auto mapPoint = visibleMapPoints.at(j);
+
+            // only process mappoints that were properly associated with keypoints and skip outliers
+            if (mapPoint != nullptr && !frame->isOutlier(j))
+            {
+                //only add constraint for point that is existing in list
+                if (optimizedPoints.find(mapPoint) != optimizedPoints.end()) {
+
+                    Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
+
+                    // loss function (soft selection)
+                    auto loss_function = new ceres::HuberLoss(sqrt(5.991));
+
+                    //don't optimize pose for keyframe 0 since it is our world anchor
+                    ceres::CostFunction* cost_function = PointOnlyReprojectionError::Create(keypointPos, frame->getPose().inverse(), frame->getIntrinsics());
+
+                    problem.AddResidualBlock(cost_function,loss_function,(optimizedPoints.find(mapPoint)->second).data());
+                }
+            }
+        }
+
+    }
+
+}

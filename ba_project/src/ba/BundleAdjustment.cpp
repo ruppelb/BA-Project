@@ -194,11 +194,13 @@ void BundleAdjustment::run()
 				sfmHelper->cullRedundantKeyframes(currentFrame, map);
 			}
 
-			if (localBA && map->getKeyFrameCount() > 10)
+			if (localBA)
 			{
-				runLocalBA(frameCounter);
+				localOptimizer->setNbOfIterations(1);
+				localOptimizer->setNbOfMaxItPerBA(5);
+				localOptimizer->optimizeCamerasAndMapPoints(map, currentFrame,true);
 			}
-			else if (!localBA)
+			else
 			{
 				optimizer->setNbOfIterations(1);
 				optimizer->setNbOfMaxItPerBA(10);
@@ -271,46 +273,4 @@ void BundleAdjustment::run()
 
 	std::cout << "Destroying windows" << std::endl;
 	cv::destroyAllWindows();
-}
-
-void BundleAdjustment::runLocalBA(int currentFrameID)
-{
-	// create a scenemap with only the last 10 frames
-	SceneMap *localMap = new SceneMap();
-	for (int i = map->getKeyFrameCount() - 10; i < map->getKeyFrameCount(); i++)
-	{	
-		localMap->addKeyFrame(map->getKeyFrames()[i]);
-	}
-	// also get the associated map points put dont add duplicates
-	std::vector<std::shared_ptr<MapPoint>> localMapPoints;
-	for (int i = 0; i < localMap->getKeyFrameCount(); i++)
-	{
-		std::shared_ptr<Frame>kf = localMap->getKeyFrames()[i];
-		for (int j = 0; j < kf->getMapPoints().size(); j++)
-		{	
-			std::shared_ptr<MapPoint>mp = kf->getMapPoints()[j];
-
-			if (std::find(localMapPoints.begin(), localMapPoints.end(), mp) == localMapPoints.end())
-			{	
-				if(mp != NULL){
-					//std::cout << "null check" << std::endl;
-					localMapPoints.push_back(mp);
-				}
-			}
-		}
-	}
-	// add mappoints to local map
-	for (int i = 0; i < localMapPoints.size(); i++)
-	{
-		localMap->addMapPoint(localMapPoints[i]);
-	}
-
-	optimizer->setNbOfIterations(1);
-	optimizer->setNbOfMaxItPerBA(10);
-	// optimize the local map
-
-	optimizer->optimizeCamerasAndMapPoints(localMap, true, currentFrameID);	
-
-		
-	delete localMap;
 }

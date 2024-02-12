@@ -1,4 +1,8 @@
 #!/usr/bin/python
+
+# Modified by Raul Mur-Artal
+# Automatically compute the optimal scale factor for monocular VO/SLAM.
+
 # Software License Agreement (BSD License)
 #
 # Copyright (c) 2013, Juergen Sturm, TUM
@@ -69,14 +73,28 @@ def align(model,data):
     if(numpy.linalg.det(U) * numpy.linalg.det(Vh)<0):
         S[2,2] = -1
     rot = U*S*Vh
-    trans = data.mean(1) - rot * model.mean(1)
+
+    rotmodel = rot*model_zerocentered
+    dots = 0.0
+    norms = 0.0
+
+    for column in range(data_zerocentered.shape[1]):
+        dots += numpy.dot(data_zerocentered[:,column].transpose(),rotmodel[:,column])
+        normi = numpy.linalg.norm(model_zerocentered[:,column])
+        norms += normi*normi
+
+    s = float(dots/norms)    
+
+    print(("scale: %f " % s))  
     
-    model_aligned = rot * model + trans
+    trans = data.mean(1) - s*rot * model.mean(1)
+    
+    model_aligned = s*rot * model + trans
     alignment_error = model_aligned - data
     
     trans_error = numpy.sqrt(numpy.sum(numpy.multiply(alignment_error,alignment_error),0)).A[0]
         
-    return rot,trans,trans_error
+    return rot,trans,trans_error, s
 
 def plot_traj(ax,stamps,traj,style,color,label):
     """
@@ -91,7 +109,7 @@ def plot_traj(ax,stamps,traj,style,color,label):
     label -- plot legend
     
     """
-    stamps = sorted(stamps)
+    stamps.sort()
     interval = numpy.median([s-t for s,t in zip(stamps[1:],stamps[:-1])])
     x = []
     y = []
@@ -136,30 +154,30 @@ if __name__=="__main__":
 
     first_xyz = numpy.matrix([[float(value) for value in first_list[a][0:3]] for a,b in matches]).transpose()
     second_xyz = numpy.matrix([[float(value)*float(args.scale) for value in second_list[b][0:3]] for a,b in matches]).transpose()
-    rot,trans,trans_error = align(second_xyz,first_xyz)
+    rot,trans,trans_error,scale = align(second_xyz,first_xyz)
     
-    second_xyz_aligned = rot * second_xyz + trans
+    second_xyz_aligned = scale * rot * second_xyz + trans
     
-    first_stamps = first_list.keys()
-    first_stamps = sorted(first_stamps)
+    first_stamps = list(first_list.keys())
+    first_stamps.sort()
     first_xyz_full = numpy.matrix([[float(value) for value in first_list[b][0:3]] for b in first_stamps]).transpose()
     
-    second_stamps = second_list.keys()
-    second_stamps = sorted(second_stamps)
+    second_stamps = list(second_list.keys())
+    second_stamps.sort()
     second_xyz_full = numpy.matrix([[float(value)*float(args.scale) for value in second_list[b][0:3]] for b in second_stamps]).transpose()
-    second_xyz_full_aligned = rot * second_xyz_full + trans
+    second_xyz_full_aligned = scale * rot * second_xyz_full + trans
     
     if args.verbose:
-        print ("compared_pose_pairs %d pairs"%(len(trans_error)))
+        print(("compared_pose_pairs %d pairs"%(len(trans_error))))
 
-        print ("absolute_translational_error.rmse %f m"%numpy.sqrt(numpy.dot(trans_error,trans_error) / len(trans_error)))
-        print ("absolute_translational_error.mean %f m"%numpy.mean(trans_error))
-        print ("absolute_translational_error.median %f m"%numpy.median(trans_error))
-        print ("absolute_translational_error.std %f m"%numpy.std(trans_error))
-        print ("absolute_translational_error.min %f m"%numpy.min(trans_error))
-        print ("absolute_translational_error.max %f m"%numpy.max(trans_error))
+        print(("absolute_translational_error.rmse %f m"%numpy.sqrt(numpy.dot(trans_error,trans_error) / len(trans_error))))
+        print(("absolute_translational_error.mean %f m"%numpy.mean(trans_error)))
+        print(("absolute_translational_error.median %f m"%numpy.median(trans_error)))
+        print(("absolute_translational_error.std %f m"%numpy.std(trans_error)))
+        print(("absolute_translational_error.min %f m"%numpy.min(trans_error)))
+        print(("absolute_translational_error.max %f m"%numpy.max(trans_error)))
     else:
-        print ("%f"%numpy.sqrt(numpy.dot(trans_error,trans_error) / len(trans_error)))
+        print(("%f"%numpy.sqrt(numpy.dot(trans_error,trans_error) / len(trans_error))))
         
     if args.save_associations:
         file = open(args.save_associations,"w")

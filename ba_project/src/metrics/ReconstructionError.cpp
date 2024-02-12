@@ -5,6 +5,8 @@
 #include <pcl/common/common.h>
 #include <Eigen/Geometry>
 #include <pcl/common/transforms.h>
+#include <pcl/filters/statistical_outlier_removal.h>
+#include <pcl/filters/radius_outlier_removal.h>
 
 void ReconstructionError::zeroCenterPointCloud(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud)
 {
@@ -21,8 +23,8 @@ void ReconstructionError::zeroCenterPointCloud(pcl::PointCloud<pcl::PointXYZ>::P
 float ReconstructionError::computeUniformScaleFactor(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud1, pcl::PointCloud<pcl::PointXYZ>::Ptr cloud2)
 {
 
-    float dimension1 = computePercentileDimension(cloud1, 1.0f);
-    float dimension2 = computePercentileDimension(cloud2, 0.5f);
+    float dimension1 = computePercentileDimension(cloud1, 0.0f);
+    float dimension2 = computePercentileDimension(cloud2, 0.0f);
 
     // Uniform scale factor
     return dimension2 / dimension1;
@@ -51,11 +53,41 @@ double ReconstructionError::computeReconstructionError(SceneMap *estimation, std
     pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudEstimation(new pcl::PointCloud<pcl::PointXYZ>());
     pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudTarget(new pcl::PointCloud<pcl::PointXYZ>());
 
+    pcl::PLYReader Reader;
+    if (Reader.read(gtMeshPath, *pclCloudTarget) == -1)
+    {
+        std::cout << "PLY file could not be read: " << gtMeshPath << std::endl;
+    }
+
     for (const auto &point : estimation->getMapPoints())
     {
         Vector3f pos = point->getPosition();
         pclCloudEstimation->push_back(pcl::PointXYZ(pos.x(), pos.y(), pos.z()));
     }
+    /*
+    pcl::PCLPointCloud2::Ptr estimationPCL2(new pcl::PCLPointCloud2());
+    pcl::PCLPointCloud2::Ptr estimationFilteredPCL2(new pcl::PCLPointCloud2());
+
+    pcl::toPCLPointCloud2(*pclCloudEstimation, *estimationPCL2);
+    
+    pcl::StatisticalOutlierRemoval<pcl::PCLPointCloud2> sor;
+    sor.setInputCloud(transformedEstimationPCL2);
+    sor.setMeanK(50);
+    sor.setStddevMulThresh(1.0);
+    sor.filter(*transformedEstimationFilteredPCL2);
+    */
+    /*
+    pcl::RadiusOutlierRemoval<pcl::PCLPointCloud2> outrem;
+    // build the filter
+    outrem.setInputCloud(estimationPCL2);
+    outrem.setRadiusSearch(0.04);
+    outrem.setMinNeighborsInRadius(2);
+    // apply filter
+    outrem.filter(*estimationFilteredPCL2);
+
+    pcl::PointCloud<pcl::PointXYZ>::Ptr estimationFiltered(new pcl::PointCloud<pcl::PointXYZ>());
+    pcl::fromPCLPointCloud2(*estimationFilteredPCL2, *estimationFiltered);
+    */
 
     //get gt pose of first camera, since our generated mesh is centered around this
     Eigen::Matrix4f pose = estimation->getKeyFrames()[0]->getGTPose().inverse();
@@ -63,12 +95,14 @@ double ReconstructionError::computeReconstructionError(SceneMap *estimation, std
     // Transform the world coordinate
     pcl::PointCloud<pcl::PointXYZ>::Ptr transformedEstimation(new pcl::PointCloud<pcl::PointXYZ>());
     pcl::transformPointCloud(*pclCloudEstimation, *transformedEstimation, pose);
+ 
+    // Now proceed with zero-centering and scaling as before
+    zeroCenterPointCloud(transformedEstimation);
+    zeroCenterPointCloud(pclCloudTarget);
 
-    pcl::PLYReader Reader;
-    if (Reader.read(gtMeshPath, *pclCloudTarget) == -1)
-    {
-        std::cout << "PLY file could not be read: " << gtMeshPath << std::endl;
-    }
+    float scaleFactor = computeUniformScaleFactor(transformedEstimation, pclCloudTarget);
+    scalePointCloud(transformedEstimation, scaleFactor);
+
     pcl::io::savePLYFile(std::string("readin_room0_mesh.ply"), *pclCloudTarget);
     pcl::io::savePLYFile(std::string("estimated_room0_mesh.ply"), *transformedEstimation);
 
@@ -99,14 +133,6 @@ double ReconstructionError::computeReconstructionError(SceneMap *estimation, Sce
 
 double ReconstructionError::computeReconstructionErrorPCL(pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudEstimation, pcl::PointCloud<pcl::PointXYZ>::Ptr pclCloudTarget)
 {
-    
-
-    // Now proceed with zero-centering and scaling as before
-    zeroCenterPointCloud(pclCloudEstimation);
-    zeroCenterPointCloud(pclCloudTarget);
-
-    float scaleFactor = computeUniformScaleFactor(pclCloudEstimation, pclCloudTarget);
-    scalePointCloud(pclCloudEstimation, scaleFactor);
 
     // Proceed with ICP as before, using the transformed point clouds
     pcl::IterativeClosestPoint<pcl::PointXYZ, pcl::PointXYZ> icp;
@@ -188,7 +214,7 @@ float ReconstructionError::nthPercentile(std::vector<float> &data, float nth)
     if (data.empty())
         return 0.0f;
 
-    size_t n = static_cast<size_t>(nth / 100.0 * data.size());
+    size_t n = static_cast<size_t>((nth / 100.0) * (data.size()-1));
     std::nth_element(data.begin(), data.begin() + n, data.end());
     return data[n];
 }

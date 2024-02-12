@@ -13,7 +13,7 @@ class ReconstructionError
 
 public:
     // constructor
-    ReconstructionError(){};
+    ReconstructionError(std::string outputFilePath): m_outputFilePath(outputFilePath) {};
 
     // destructor
     ~ReconstructionError(){};
@@ -37,4 +37,5 @@ private:
     float computePercentileDimension(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud, float percentile);
     float nthPercentile(std::vector<float>& data, float nth);
     Eigen::Matrix4f createSwapMatrix();
+    std::string m_outputFilePath;
 };

@@ -103,8 +103,8 @@ double ReconstructionError::computeReconstructionError(SceneMap *estimation, std
     float scaleFactor = computeUniformScaleFactor(transformedEstimation, pclCloudTarget);
     scalePointCloud(transformedEstimation, scaleFactor);
 
-    pcl::io::savePLYFile(std::string("readin_room0_mesh.ply"), *pclCloudTarget);
-    pcl::io::savePLYFile(std::string("estimated_room0_mesh.ply"), *transformedEstimation);
+    pcl::io::savePLYFile((m_outputFilePath + std::string("_readin_room0_mesh.ply")), *pclCloudTarget);
+    pcl::io::savePLYFile((m_outputFilePath + std::string("estimated_room0_mesh.ply")), *transformedEstimation);
 
     return computeReconstructionErrorPCL(transformedEstimation, pclCloudTarget);
 }
@@ -171,7 +171,7 @@ double ReconstructionError::computeReconstructionErrorPCL(pcl::PointCloud<pcl::P
     }
 
     // Save the combined cloud to a file
-    pcl::io::savePLYFile("combined_colored_cloud.ply", *coloredCloud);
+    pcl::io::savePLYFile((m_outputFilePath + std::string("_combined_colored_cloud.ply")), *coloredCloud);
 
     // Check if the alignment has converged and print the transformation
     if (!icp.hasConverged())

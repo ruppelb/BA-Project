@@ -28,7 +28,7 @@ void BundleAdjustment::run()
 
 	if (displayPointCloud)
 	{
-		visualizer = new Visualizer(map, false, true);
+		visualizer = new Visualizer(outputPath,map, false, true);
 	}
 
 	// use new to make an object with dynamic storage duration regardless of the scope
@@ -103,16 +103,17 @@ void BundleAdjustment::run()
 
 				if (!initialized)
 				{
-					cout << "Resetting Initializer" << endl;
+					//cout << "Resetting Initializer" << endl;
 					hasReferenceFrame = false;
 					frameCounter = -1;
 				}
 				else
 				{
 					cout << "-------------------------   Initialized at frame " << i << "    -------------------------" << endl;
+					/*
 					SimpleMesh initMesh = SimpleMesh(facesType);
 					initMesh.createMesh(map);
-					initMesh.writeMesh(std::string("mesh_init.off"));
+					initMesh.writeMesh(std::string("mesh_init.off"));*/
 				}
 				lastLastPose = initialFrame->getPose();
 			}
@@ -246,18 +247,19 @@ void BundleAdjustment::run()
 	{
 		std::cout << "Writing trajectory to file" << std::endl;
 		std::ofstream f(outputPath + "_estimatedPoses.txt");
-		if (!f.is_open())
-			return;
-		for (int i = 0; i < map->getKeyFrameCount(); i++)
-		{
-			std::shared_ptr<Frame>cur = map->getKeyFrames()[i];
-			Matrix4f pose = cur->getPose().inverse();
-			Matrix3f Rot = pose.block(0, 0, 3, 3);
-			// camera center
-			Vector3f t = pose.block(0, 3, 3, 1);
-			Eigen::Quaternionf q(Rot);
-			// std::cout << t << std::endl;
-			f << setprecision(4) << fixed << cur->getTimeStamp() << " " << t.x() << " " << t.y() << " " << t.z() << " " << q.x() << " " << q.y() << " " << q.z() << " " << q.w() << std::endl;
+		if (f.is_open()) {
+			for (int i = 0; i < map->getKeyFrameCount(); i++)
+			{
+				std::shared_ptr<Frame>cur = map->getKeyFrames()[i];
+				Matrix4f pose = cur->getPose().inverse();
+				Matrix3f Rot = pose.block(0, 0, 3, 3);
+				// camera center
+				Vector3f t = pose.block(0, 3, 3, 1);
+				Eigen::Quaternionf q(Rot);
+				// std::cout << t << std::endl;
+				f << setprecision(4) << fixed << cur->getTimeStamp() << " " << t.x() << " " << t.y() << " " << t.z() << " " << q.x() << " " << q.y() << " " << q.z() << " " << q.w() << std::endl;
+			}
+			f.close();
 		}
 	}
 

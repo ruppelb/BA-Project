@@ -123,6 +123,7 @@ void SimpleMesh::createMesh(SceneMap *map)
 		m_vertices[i].position = (normalizeMat * m_vertices[i].position).hnormalized().homogeneous();
 	}
 
+	/*
 	// write ply file with m_vertices 
 	pcl::PointCloud<pcl::PointXYZRGB>::Ptr coloredCloud(new pcl::PointCloud<pcl::PointXYZRGB>);
 
@@ -140,7 +141,7 @@ void SimpleMesh::createMesh(SceneMap *map)
 		coloredCloud->push_back(point);
 	}
 
-	pcl::io::savePLYFile("output_mesh.ply", *coloredCloud);
+	pcl::io::savePLYFile("output_mesh.ply", *coloredCloud);*/
 
 	if (facesType == FacesType::GreedyProjectionTriangulation)
 	{

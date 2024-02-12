@@ -1,7 +1,7 @@
 #include "Visualizer.h"
 
-Visualizer::Visualizer(SceneMap *map, bool displayViewingNormals, bool displayOutliers)
-	: m_map(map), m_stop(false), m_displayOutliers(displayOutliers), m_displayViewingNormals(displayViewingNormals)
+Visualizer::Visualizer(std::string outputFilePath, SceneMap *map, bool displayViewingNormals, bool displayOutliers)
+	: m_map(map), m_stop(false), m_displayOutliers(displayOutliers), m_displayViewingNormals(displayViewingNormals), m_outputFilePath(outputFilePath)
 {
 	// start thread
 	// visualizer->processEvents()
@@ -42,11 +42,11 @@ void Visualizer::processEvents()
 		{
 			inlierCloud->push_back(pcl::PointXYZRGB(outlierCloud->points[i].x, outlierCloud->points[i].y, outlierCloud->points[i].z, 255, 0, 0));
 		}
-		pcl::io::savePLYFile("PCL_cloud_final_with_outliers.ply", *inlierCloud);
+		pcl::io::savePLYFile((m_outputFilePath + std::string("_PCL_cloud_final_with_outliers.ply")), *inlierCloud);
 	}
 	else
 	{
-		pcl::io::savePLYFile("PCL_cloud_final.ply", *inlierCloud);
+		pcl::io::savePLYFile((m_outputFilePath + std::string("_PCL_cloud_final.ply")), *inlierCloud);
 	}
 }
 

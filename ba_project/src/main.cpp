@@ -53,7 +53,7 @@ int main(int argc, char *argv[])
 	bool customPathProvided = false;
 	DatasetName selectedDataset = ReplicaRoom;
 	std::string datasetPath = datasetNameMap.find("ReplicaRoom")->second.second;
-	std::string outputPath = "./";
+	std::string outputPath = "../output/";
 	bool localBA = false;
 	int processedFrames = 2000; // Default number of frames
 	bool computeReconstructionError = false;
@@ -173,7 +173,7 @@ int main(int argc, char *argv[])
 	}
 
 	std::stringstream ss;
-	ss << outputPath << "output_"
+	ss << "output_"
 	   << (localBA ? "localBA" : "globalBA") << "_"
 	   << "frames" << processedFrames << "_"
 	   << "init" << initType << "_"
@@ -191,7 +191,7 @@ int main(int argc, char *argv[])
 		// calculating the reconstruction error on the replica dataset
 		if (selectedDataset == DatasetName::ReplicaRoom)
 		{
-			ReconstructionError reconError = ReconstructionError();
+			ReconstructionError reconError = ReconstructionError(outputPath);
 			double errorValue = reconError.computeReconstructionError(ba.getMap(), datasetPath + "../room0_mesh.ply");
 			std::cout << "errorValue " << errorValue << std::endl;
 		}

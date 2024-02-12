@@ -10,7 +10,7 @@
 class Visualizer
 {
 public:
-	Visualizer(SceneMap *map, bool displayViewingNormals = false, bool displayOutliers = false);
+	Visualizer(std::string outputFilePath, SceneMap *map, bool displayViewingNormals = false, bool displayOutliers = false);
 	~Visualizer();
 
 	void processEvents();
@@ -28,4 +28,5 @@ private:
 	pcl::PointCloud<pcl::PointXYZRGB>::Ptr inlierCloud;
 	pcl::PointCloud<pcl::PointXYZ>::Ptr outlierCloud;
 	pcl::PointCloud<pcl::Normal>::Ptr inlierNormalCloud;
+	std::string m_outputFilePath;
 };

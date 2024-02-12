@@ -1,7 +1,7 @@
 #!/usr/bin/python
 
 # Modified by Raul Mur-Artal
-# Automatically compute the optimal scale factor for monocular VO/SLAM.
+# Automatically compute the optimal scale factor, alignment done using Horn Method.
 
 # Software License Agreement (BSD License)
 #

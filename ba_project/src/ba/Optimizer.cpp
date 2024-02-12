@@ -96,59 +96,61 @@ void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool
     auto frames = optimizedMap->getKeyFrames();
     auto points = optimizedMap->getMapPoints();
 
-    std::vector<Matrix<double, 3, 4>> optimizedExtr = std::vector<Matrix<double, 3, 4>>(frames.size());
-    std::map<std::shared_ptr<MapPoint>, Vector3d> optimizedPoints;
-
-    // Prepare BA constraints.
-    ceres::Problem problem;
-    prepareConstraints(frames, points, problem, optimizedExtr, optimizedPoints);
-
-    // Configure options for the solver.
-    ceres::Solver::Options options;
-    configureSolver(options);
-
-    cout << "Global BA with " << optimizedExtr.size() << " poses and " << optimizedPoints.size() << " map points." << endl;
-
     for (int i = 0; i < m_nIterations; ++i)
     {
-        std::cout << "BA iteration " << i << " of " << m_nIterations << std::endl;
+
+        std::vector<Matrix<double, 3, 4>> optimizedExtr = std::vector<Matrix<double, 3, 4>>(frames.size());
+        std::map<std::shared_ptr<MapPoint>, Vector3d> optimizedPoints;
+
+        // Prepare BA constraints.
+        ceres::Problem problem;
+        prepareConstraints(frames, points, problem, optimizedExtr, optimizedPoints);
+
+        // Configure options for the solver.
+        ceres::Solver::Options options;
+        configureSolver(options);
+
+        //cout << "Global BA with " << optimizedExtr.size() << " poses and " << optimizedPoints.size() << " map points." << endl;
+
+        //std::cout << "BA iteration " << i << " of " << m_nIterations << std::endl;
         clock_t begin = clock();
         // Run the solver (for one iteration).
         ceres::Solver::Summary summary;
         ceres::Solve(options, &problem, &summary);
-        std::cout << summary.BriefReport() << std::endl;
+        //std::cout << summary.BriefReport() << std::endl;
         // std::cout << summary.FullReport() << std::endl;
 
         clock_t end = clock();
         double elapsedSecs = double(end - begin) / CLOCKS_PER_SEC;
-        std::cout << "BAOptimization iteration completed in " << elapsedSecs << " seconds." << std::endl;
-    }
+        //std::cout << "BAOptimization iteration completed in " << elapsedSecs << " seconds." << std::endl;
+    
 
-    // Store result from optimizedPoses and optimizedPoints to the optimized SceneMap
-    // for all mappoints from the original scenemap update thir position
-    for (int i = 0; i < points.size(); ++i)
-    {
-        auto mappoint = points[i];
+        // Store result from optimizedPoses and optimizedPoints to the optimized SceneMap
+        // for all mappoints from the original scenemap update thir position
+        for (int i = 0; i < points.size(); ++i)
+        {
+            auto mappoint = points[i];
 
-        Vector3f optPointPos = optimizedPoints.find(mappoint)->second.cast<float>();
-        mappoint->setPosition(optPointPos);
-    }
-    // for all frames/cameras update their pose (assuming the same indexes in m_keyframes and optimizedPoses)
-    for (int i = 0; i < frames.size(); ++i)
-    {
-        Matrix4f newExtr = Matrix4f::Identity();
-        Matrix3f rot = optimizedExtr[i].block(0, 0, 3, 3).cast<float>();
+            Vector3f optPointPos = optimizedPoints.find(mappoint)->second.cast<float>();
+            mappoint->setPosition(optPointPos);
+        }
+        // for all frames/cameras update their pose (assuming the same indexes in m_keyframes and optimizedPoses)
+        for (int i = 0; i < frames.size(); ++i)
+        {
+            Matrix4f newExtr = Matrix4f::Identity();
+            Matrix3f rot = optimizedExtr[i].block(0, 0, 3, 3).cast<float>();
 
-        // make sure rotation is orthonormalized (https://math.stackexchange.com/questions/3292034/normalizing-a-quasi-rotation-matrix)
-        Matrix3f a = ((rot.transpose() - rot) / (1. + rot.trace()));
-        Matrix3f rotNormal = (Matrix3f::Identity() + a).inverse() * (Matrix3f::Identity() - a);
+            // make sure rotation is orthonormalized (https://math.stackexchange.com/questions/3292034/normalizing-a-quasi-rotation-matrix)
+            Matrix3f a = ((rot.transpose() - rot) / (1. + rot.trace()));
+            Matrix3f rotNormal = (Matrix3f::Identity() + a).inverse() * (Matrix3f::Identity() - a);
 
-        newExtr.block(0, 0, 3, 3) = rotNormal;
-        newExtr.block(0, 3, 3, 1) = optimizedExtr[i].block(0, 3, 3, 1).cast<float>();
-        frames.at(i)->setPose(newExtr.inverse());
+            newExtr.block(0, 0, 3, 3) = rotNormal;
+            newExtr.block(0, 3, 3, 1) = optimizedExtr[i].block(0, 3, 3, 1).cast<float>();
+            frames.at(i)->setPose(newExtr.inverse());
 
-        // remove outlier from all frames
-        pruneCorrespondences(frames.at(i), false);
+            // remove outlier from all frames
+            pruneCorrespondences(frames.at(i), false);
+        }
     }
 
     if (eraseOutliers)
@@ -231,19 +233,19 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap *optimizedMap
         ceres::Solver::Options options;
         configureSolver(options);
 
-        std::cout << "Global BA with " << optimizedExtr.size() << " poses and " << optimizedPoints.size() << " map points." << endl;
+        //std::cout << "Global BA with " << optimizedExtr.size() << " poses and " << optimizedPoints.size() << " map points." << endl;
 
-        std::cout << "BA iteration " << i << " of " << m_nIterations << std::endl;
+        //std::cout << "BA iteration " << i << " of " << m_nIterations << std::endl;
         clock_t begin = clock();
         // Run the solver (for one iteration).
         ceres::Solver::Summary summary;
         ceres::Solve(options, &problem, &summary);
-        std::cout << summary.BriefReport() << std::endl;
+        //std::cout << summary.BriefReport() << std::endl;
         // std::cout << summary.FullReport() << std::endl;
 
         clock_t end = clock();
         double elapsedSecs = double(end - begin) / CLOCKS_PER_SEC;
-        std::cout << "BAOptimization iteration completed in " << elapsedSecs << " seconds." << std::endl;
+        //std::cout << "BAOptimization iteration completed in " << elapsedSecs << " seconds." << std::endl;
 
         // Store result from optimizedPoses and optimizedPoints to the optimized SceneMap
         // for all mappoints from the original scenemap update thir position
@@ -352,12 +354,12 @@ void MotionOnlyBAOptimizer::optimizeCameraPose(std::shared_ptr<Frame>frame)
         ceres::Solver::Options options;
         configureSolver(options);
 
-        cout << "Motion only BA with " << problem.NumResidualBlocks() << " map points." << endl;
+        //cout << "Motion only BA with " << problem.NumResidualBlocks() << " map points." << endl;
 
         // Run the solver (for one iteration).
         ceres::Solver::Summary summary;
         ceres::Solve(options, &problem, &summary);
-        std::cout << summary.BriefReport() << std::endl;
+        //std::cout << summary.BriefReport() << std::endl;
         // std::cout << summary.FullReport() << std::endl;
 
         // Update the frame position with the optimized result
@@ -433,12 +435,12 @@ void MotionOnlyBAOptimizerAngles::optimizeCameraPose(std::shared_ptr<Frame>frame
         ceres::Solver::Options options;
         configureSolver(options);
 
-        cout << "Motion only BA with " << problem.NumResidualBlocks() << " map points." << endl;
+        //cout << "Motion only BA with " << problem.NumResidualBlocks() << " map points." << endl;
 
         // Run the solver (for one iteration).
         ceres::Solver::Summary summary;
         ceres::Solve(options, &problem, &summary);
-        std::cout << summary.BriefReport() << std::endl;
+        //std::cout << summary.BriefReport() << std::endl;
         // std::cout << summary.FullReport() << std::endl;
 
         // Update the frame position with the optimized result

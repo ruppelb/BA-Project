@@ -99,25 +99,21 @@ bool Initializer::initWithGTDepth(std::shared_ptr<Frame>currentFrame, std::vecto
 			noMapPointInRef.push_back(m);
 		}
 	}
-	cout << "# matches: " << matches.size() << endl;
-	cout << "# correspondences: " << matches.size() - noMapPointInRef.size() << endl;
+	//cout << "# matches: " << matches.size() << endl;
+	//cout << "# correspondences: " << matches.size() - noMapPointInRef.size() << endl;
 
-	cout << "Initial Pose \n"
-		 << currentFrame->getPose() << endl;
+	//cout << "Initial Pose \n" << currentFrame->getPose() << endl;
 	// optimize pose with motion only BA
 	MotionOnlyBAOptimizerAngles optimizer = MotionOnlyBAOptimizerAngles();
 	optimizer.setNbOfIterations(4);
 	optimizer.setNbOfMaxItPerBA(20);
 	optimizer.optimizeCameraPose(currentFrame);
-	cout << "Optimized Pose \n"
-		 << currentFrame->getPose() << endl;
+	//cout << "Optimized Pose \n" << currentFrame->getPose() << endl;
 
 	Matrix4f relPose = m_refFrame->getPose().inverse() * currentFrame->getPose();
 	Matrix4f relGTPose = m_refFrame->getGTPose().inverse() * currentFrame->getGTPose();
-	cout << "Relative Pose \n"
-		 << relPose << endl;
-	cout << "Relative GT Pose \n"
-		 << relGTPose << endl;
+	//cout << "Relative Pose \n" << relPose << endl;
+	//cout << "Relative GT Pose \n" << relGTPose << endl;
 
 	// triangulate remaining matches
 	m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &noMapPointInRef, m_sceneMap, false);
@@ -137,11 +133,11 @@ bool Initializer::initPose(std::shared_ptr<Frame>currentFrame, std::vector<DMatc
 	if (m_sfMHelper->recoverPose(m_refFrame, currentFrame, &matches, relativePose))
 	{
 
-		cout << "Initial Pose: \n"
-			 << relativePose << endl;
+		//cout << "Initial Pose: \n" << relativePose << endl;
 		// Set pose of second frame
 		currentFrame->setPose(relativePose);
 
+		/*
 		// relative pose of currentframe in refframe coordinate system
 		Matrix4f relPose = m_refFrame->getPose().inverse() * currentFrame->getPose();
 		Matrix4f relGTPose = m_refFrame->getGTPose().inverse() * currentFrame->getGTPose();
@@ -150,7 +146,7 @@ bool Initializer::initPose(std::shared_ptr<Frame>currentFrame, std::vector<DMatc
 			 << relGTPose << endl;
 
 		float dev = (relGTPose - relPose).block(0, 0, 3, 3).lpNorm<1>();
-		cout << "Rotation Deviation: " << dev << endl;
+		cout << "Rotation Deviation: " << dev << endl;*/
 
 		return true;
 	}
@@ -186,6 +182,5 @@ void Initializer::initMap(std::shared_ptr<Frame>currentFrame, std::vector<DMatch
 	GlobalBAOptimizerAngles optimizer = GlobalBAOptimizerAngles();
 	optimizer.optimizeCamerasAndMapPoints(m_sceneMap, false,0);
 
-	cout << "Optimized Pose: \n"
-		 << currentFrame->getPose() << endl;
+	//cout << "Optimized Pose: \n" << currentFrame->getPose() << endl;
 }

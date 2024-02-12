@@ -148,7 +148,7 @@ void BundleAdjustment::run()
 		sfmHelper->estimatePose(currentFrame,lastFrame,&matches,map);
 
 		float associatedRatio = associatedPoints / (float)currentFrame->getKeypointCount();
-		cout << "Ratio associated: " << associatedRatio << endl;
+		//cout << "Ratio associated: " << associatedRatio << endl;
 
 		if (associatedRatio <= 0.0001) {
 			cout << "-------------------------       Tracking failed        -------------------------" << endl;

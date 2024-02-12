@@ -40,7 +40,7 @@ void SfMHelper::estimatePoseUsingPnP(std::shared_ptr<Frame> frame)
         }
     }
 
-    std::cout << "Image Points: " << imagePoints.size() << "; Object Points: " << objectPoints.size() << " objectPoints." << std::endl;
+    //std::cout << "Image Points: " << imagePoints.size() << "; Object Points: " << objectPoints.size() << " objectPoints." << std::endl;
 
     //if no points are inliers or we have fewer than 6 2d-3d correspondences, just keep constant speed assumption
     if (objectPoints.empty() || imagePoints.empty() || imagePoints.size() <= 6)
@@ -105,16 +105,15 @@ void SfMHelper::estimatePoseUsingPnP(std::shared_ptr<Frame> frame)
 
 void SfMHelper::estimatePoseUsingBA(std::shared_ptr<Frame>frame)
 {
-    cout << "Initial Pose \n"
-         << frame->getPose() << endl;
+    //cout << "Initial Pose \n" << frame->getPose() << endl;
+    
     // optimize pose with motion only BA
     MotionOnlyBAOptimizerAngles optimizer = MotionOnlyBAOptimizerAngles();
     optimizer.setNbOfIterations(4);
     optimizer.setNbOfMaxItPerBA(20);
     optimizer.optimizeCameraPose(frame);
 
-    cout << "Optimized Pose \n"
-         << frame->getPose() << endl;
+    //cout << "Optimized Pose \n" << frame->getPose() << endl;
 }
 
 void SfMHelper::setPoseEstimationType(EstimationType type)
@@ -149,7 +148,7 @@ void SfMHelper::estimatePose(std::shared_ptr<Frame>frame, std::shared_ptr<Frame>
         }
         else {
             //For now just use constant speed in case it fails
-            cout << "Recover Pose failed!" << endl;
+            //cout << "Recover Pose failed!" << endl;
             frame->setPose(getPoseFromConstantSpeed(map));
         }
         
@@ -592,7 +591,7 @@ bool SfMHelper::recoverPose(std::shared_ptr<Frame>frame1, std::shared_ptr<Frame>
         }
     }
 
-    std::cout << "Homography Inlier: " << HInl << " Homography score: " << homographyScore << endl;
+    //std::cout << "Homography Inlier: " << HInl << " Homography score: " << homographyScore << endl;
 
     cv::Mat fundamentalMat = intrinsicMatrix.inv().t() * essentialMat * intrinsicMatrix.inv();
     std::vector<cv::Point3f> FEpiline12(points1.size());
@@ -644,22 +643,22 @@ bool SfMHelper::recoverPose(std::shared_ptr<Frame>frame1, std::shared_ptr<Frame>
         }
     }
 
-    std::cout << "Fundamental Inlier: " << FInl << " Fundamental score: " << fundamentalScore << endl;
+    //std::cout << "Fundamental Inlier: " << FInl << " Fundamental score: " << fundamentalScore << endl;
 
     // select best result based on heuristic
     float ratio = homographyScore / (homographyScore + fundamentalScore);
     bool useH = ratio > 0.4;
 
-    std::cout << "Ratio " << ratio << endl;
+    //std::cout << "Ratio " << ratio << endl;
     // decompose chosen to get rotation and translation
     if (!useH)
     {
         // Fundamental/Essential
-        std::cout << "Using Essential Mat" << endl;
+        //std::cout << "Using Essential Mat" << endl;
 
         cv::Mat R, t;
         int inliers = cv::recoverPose(essentialMat, points1, points2, intrinsicMatrix, R, t, maskE);
-        std::cout << "#Inliers " << inliers << endl;
+        //std::cout << "#Inliers " << inliers << endl;
 
         if (inliers <= 100)
         {
@@ -686,7 +685,7 @@ bool SfMHelper::recoverPose(std::shared_ptr<Frame>frame1, std::shared_ptr<Frame>
     else
     {
         // Homography
-        std::cout << "Using Homography Mat" << endl;
+        //std::cout << "Using Homography Mat" << endl;
 
         std::vector<cv::Mat> Rs, ts, ns;
         decomposeHomographyMat(homographyMat, intrinsicMatrix, Rs, ts, ns);
@@ -722,7 +721,7 @@ bool SfMHelper::recoverPose(std::shared_ptr<Frame>frame1, std::shared_ptr<Frame>
         }
         else if (res.size() == 1)
         {
-            std::cout << "Unique result" << endl;
+            //std::cout << "Unique result" << endl;
             // Convert R, t to a 4x4 transformation matrix (Matrix4f)
             pose = convertToMatrix4f(Rs[res[0]], ts[res[0]]).inverse();
         }

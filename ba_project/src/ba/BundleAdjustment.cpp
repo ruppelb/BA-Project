@@ -278,7 +278,7 @@ void BundleAdjustment::runLocalBA(int currentFrameID)
 	// create a scenemap with only the last 10 frames
 	SceneMap *localMap = new SceneMap();
 	for (int i = map->getKeyFrameCount() - 10; i < map->getKeyFrameCount(); i++)
-	{
+	{	
 		localMap->addKeyFrame(map->getKeyFrames()[i]);
 	}
 	// also get the associated map points put dont add duplicates
@@ -287,11 +287,15 @@ void BundleAdjustment::runLocalBA(int currentFrameID)
 	{
 		std::shared_ptr<Frame>kf = localMap->getKeyFrames()[i];
 		for (int j = 0; j < kf->getMapPoints().size(); j++)
-		{
+		{	
 			std::shared_ptr<MapPoint>mp = kf->getMapPoints()[j];
+
 			if (std::find(localMapPoints.begin(), localMapPoints.end(), mp) == localMapPoints.end())
-			{
-				localMapPoints.push_back(mp);
+			{	
+				if(mp != NULL){
+					//std::cout << "null check" << std::endl;
+					localMapPoints.push_back(mp);
+				}
 			}
 		}
 	}
@@ -304,7 +308,9 @@ void BundleAdjustment::runLocalBA(int currentFrameID)
 	optimizer->setNbOfIterations(1);
 	optimizer->setNbOfMaxItPerBA(10);
 	// optimize the local map
-	optimizer->optimizeCamerasAndMapPoints(localMap, true, currentFrameID);
 
+	optimizer->optimizeCamerasAndMapPoints(localMap, true, currentFrameID);	
+
+		
 	delete localMap;
 }

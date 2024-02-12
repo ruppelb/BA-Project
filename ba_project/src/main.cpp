@@ -56,12 +56,12 @@ int main(int argc, char *argv[])
 	std::string outputPath = "./";
 	bool localBA = false;
 	int processedFrames = 2000; // Default number of frames
-	bool computeReconstructionError = true;
+	bool computeReconstructionError = false;
 	std::string reconstructionErrorDatasetPath;
 	FeatureType featureType = FeatureType::SURF;
-	bool trajectory = true;
-	bool displayPointCloud = true;
-	bool cullFrames = true;
+	bool trajectory = false;
+	bool displayPointCloud = false;
+	bool cullFrames = false;
 
 	// Parse command-line arguments
 	for (int i = 1; i < argc; ++i)

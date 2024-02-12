@@ -535,7 +535,7 @@ void LocalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap,
 
         for (auto it = observingFrames.begin(); it != observingFrames.end(); it++)
         {
-            if (!it->first->isOutlier(it->second)) {
+            if (!it->first->isOutlier(it->second) && it->first->isKeyFrame()) {
                 if (std::find(localFrames.begin(), localFrames.end(), it->first) == localFrames.end()) {
                     if (std::find(fixedFrames.begin(), fixedFrames.end(), it->first) == fixedFrames.end()) {
                         fixedFrames.push_back(it->first);
@@ -544,6 +544,8 @@ void LocalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap,
             }
         }
     }
+
+    //cout << "#Frames: " << localFrames.size() + fixedFrames.size() << " of " << optimizedMap->getKeyFrameCount() << " #Points " << localMapPoints.size() << " of " << optimizedMap->getMapPointCount() << endl;
 
     for (int i = 0; i < m_nIterations; ++i)
     {

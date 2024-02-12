@@ -337,7 +337,7 @@ void Frame::updateCovisibilityGraph()
 			maxConnections = it->second;
 		}
 
-		if (it->second > th)
+		if (it->second > th && it->first->isKeyFrame())
 		{
 			inv.push_back(make_pair(it->second, it->first));
 

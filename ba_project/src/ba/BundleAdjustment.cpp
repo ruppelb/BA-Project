@@ -189,15 +189,10 @@ void BundleAdjustment::run()
 			// Search points in neighbor keyframes
 			sfmHelper->searchInNeighbors(currentFrame, &featureProcessor, map);
 
-			if (cullFrames)
-			{
-				sfmHelper->cullRedundantKeyframes(currentFrame, map);
-			}
-
 			if (localBA)
 			{
 				localOptimizer->setNbOfIterations(1);
-				localOptimizer->setNbOfMaxItPerBA(5);
+				localOptimizer->setNbOfMaxItPerBA(10);
 				localOptimizer->optimizeCamerasAndMapPoints(map, currentFrame,true);
 			}
 			else
@@ -205,6 +200,11 @@ void BundleAdjustment::run()
 				optimizer->setNbOfIterations(1);
 				optimizer->setNbOfMaxItPerBA(10);
 				optimizer->optimizeCamerasAndMapPoints(map, true,frameCounter);
+			}
+
+			if (cullFrames)
+			{
+				sfmHelper->cullRedundantKeyframes(currentFrame, map);
 			}
 		}
 

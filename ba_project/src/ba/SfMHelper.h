@@ -28,7 +28,7 @@ public:
     void setPoseEstimationType(EstimationType type);
 
     // Function to estimate the pose of the current frame, given the estimation type
-    void estimatePose(std::shared_ptr<Frame>frame, std::shared_ptr<Frame> lastFrame, std::vector<cv::DMatch>* matches, SceneMap* map);
+    void estimatePose(std::shared_ptr<Frame>frame, std::shared_ptr<Frame> lastFrame, std::vector<cv::DMatch>* matches);
 
     // Estimate a pose based on 2D-2D correspondences
     bool recoverPose(std::shared_ptr<Frame>frame1, std::shared_ptr<Frame>frame2, std::vector<cv::DMatch> *matches, Matrix4f &pose);

@@ -145,8 +145,11 @@ void BundleAdjustment::run()
 			}
 		}
 
+		// Set initial pose based on constant speed assumption
+		currentFrame->setPose(lastFrame->getPose()* lastLastPose.inverse()* lastFrame->getPose());
+
 		// Estimate pose of currentFrame
-		sfmHelper->estimatePose(currentFrame,lastFrame,&matches,map);
+		sfmHelper->estimatePose(currentFrame,lastFrame,&matches);
 
 		float associatedRatio = associatedPoints / (float)currentFrame->getKeypointCount();
 		//cout << "Ratio associated: " << associatedRatio << endl;
@@ -248,10 +251,11 @@ void BundleAdjustment::run()
 		std::cout << "Writing trajectory to file" << std::endl;
 		std::ofstream f(outputPath + "_estimatedPoses.txt");
 		if (f.is_open()) {
+			std::vector<std::shared_ptr<Frame>> frames = map->getKeyFrames();
 			for (int i = 0; i < map->getKeyFrameCount(); i++)
 			{
-				std::shared_ptr<Frame>cur = map->getKeyFrames()[i];
-				Matrix4f pose = cur->getPose().inverse();
+				std::shared_ptr<Frame> cur = frames[i];
+				Matrix4f pose = cur->getPose();
 				Matrix3f Rot = pose.block(0, 0, 3, 3);
 				// camera center
 				Vector3f t = pose.block(0, 3, 3, 1);

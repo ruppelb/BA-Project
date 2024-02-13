@@ -123,8 +123,29 @@ void Visualizer::onRender()
 
 		// add cameras
 		vector<std::shared_ptr<Frame>> keyFrames = m_map->getKeyFrames();
+
 		if (keyFrames.size() > 0)
 		{
+			Matrix4f worldPose = keyFrames[0]->getGTPose().inverse();
+
+			Eigen::Matrix4f swapMatrix = Eigen::Matrix4f::Identity();
+
+			// Swap the dimensions: x -> y, -y -> z, -z -> x
+			swapMatrix(0, 0) = 0.0;
+			swapMatrix(0, 1) = -1.0;
+			swapMatrix(0, 2) = 0.;
+			swapMatrix(1, 0) = -1.0;
+			swapMatrix(1, 1) = 0.0;
+			swapMatrix(1, 2) = 0.;
+			swapMatrix(2, 0) = 0.;
+			swapMatrix(2, 1) = 0.0;
+			swapMatrix(2, 2) = 1.0;
+
+			//approx scale
+			float ourDist = ((keyFrames[0]->getPose() * Vector3f::Zero().homogeneous()).hnormalized() - (keyFrames[1]->getPose() * Vector3f::Zero().homogeneous()).hnormalized()).norm();
+			float gtDist = ((keyFrames[0]->getGTPose() * Vector3f::Zero().homogeneous()).hnormalized() - (keyFrames[1]->getGTPose() * Vector3f::Zero().homogeneous()).hnormalized()).norm();
+			float ratio = ourDist / gtDist;
+
 			int maxInd = keyFrames.back()->getID();
 			for (int i = 0; i < keyFrames.size(); i++)
 			{
@@ -137,6 +158,15 @@ void Visualizer::onRender()
 				std::string id = std::to_string(keyFrames[i]->getID());
 				double color = (float)keyFrames[i]->getID() / (float)maxInd;
 				m_viewer->addArrow(forwardPCL, posPCL, 0.0, color, 0.0, false, id);
+
+				Matrix4f poseGT = swapMatrix * worldPose * keyFrames[i]->getGTPose();
+				Vector3f posGT = ratio * (poseGT * Vector3f::Zero().homogeneous()).hnormalized();
+				Vector3f forwardGT = ratio * (poseGT * Vector4f(0.0, 0.0, 0.05 * 1/ratio, 1.0)).hnormalized();
+				pcl::PointXYZ posPCLGT = pcl::PointXYZ(posGT.x(), posGT.y(), posGT.z());
+				pcl::PointXYZ forwardPCLGT = pcl::PointXYZ(forwardGT.x(), forwardGT.y(), forwardGT.z());
+				std::string idGT = std::to_string(keyFrames[i]->getID()) + "GT";
+				m_viewer->addArrow(forwardPCLGT, posPCLGT, color,0.0 , 0.0, false, idGT);
+
 			}
 		}
 	}

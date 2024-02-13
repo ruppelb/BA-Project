@@ -121,22 +121,17 @@ void SfMHelper::setPoseEstimationType(EstimationType type)
     estimation = type;
 }
 
-void SfMHelper::estimatePose(std::shared_ptr<Frame>frame, std::shared_ptr<Frame> lastFrame, std::vector<cv::DMatch>* matches, SceneMap* map)
+void SfMHelper::estimatePose(std::shared_ptr<Frame>frame, std::shared_ptr<Frame> lastFrame, std::vector<cv::DMatch>* matches)
 {
     switch (estimation)
     {
     case PNP:
-    {
-        // Set initial pose based on constant speed assumption
-        frame->setPose(getPoseFromConstantSpeed(map));
+    {   
         estimatePoseUsingPnP(frame);
     }
     break;
     case BA:
     {
-        // Set initial pose based on constant speed assumption
-        frame->setPose(getPoseFromConstantSpeed(map));
-
         estimatePoseUsingBA(frame);
     }
     break;
@@ -147,9 +142,7 @@ void SfMHelper::estimatePose(std::shared_ptr<Frame>frame, std::shared_ptr<Frame>
             frame->setPose(lastFrame->getPose() * pose);
         }
         else {
-            //For now just use constant speed in case it fails
-            //cout << "Recover Pose failed!" << endl;
-            frame->setPose(getPoseFromConstantSpeed(map));
+            //For now just keep constant speed in case it fails
         }
         
     }

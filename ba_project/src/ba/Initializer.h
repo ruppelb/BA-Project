@@ -10,7 +10,8 @@
 enum InitType
 {
 	Standard,
-	GTDepth
+	GTDepth,
+	GTPose
 };
 
 class Initializer
@@ -25,6 +26,9 @@ public:
 	void setRefFrame(std::shared_ptr<Frame>refFrame) { m_refFrame = refFrame; }
 
 private:
+
+	bool initWithGTPose(std::shared_ptr<Frame>currentFrame, std::vector<cv::DMatch> matches);
+
 	// initialize pose using ground truth depth
 	bool initWithGTDepth(std::shared_ptr<Frame>currentFrame, std::vector<cv::DMatch> matches);
 

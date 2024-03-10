@@ -14,6 +14,11 @@ Visualizer::~Visualizer()
 	m_visualizationThread->join();
 }
 
+bool Visualizer::isInitialized()
+{
+	return m_initialized;
+}
+
 void Visualizer::processEvents()
 {
 	m_viewer = pcl::visualization::PCLVisualizer::Ptr(new pcl::visualization::PCLVisualizer("3D Viewer"));
@@ -25,6 +30,7 @@ void Visualizer::processEvents()
 	inlierCloud = pcl::PointCloud<pcl::PointXYZRGB>::Ptr(new pcl::PointCloud<pcl::PointXYZRGB>);
 	outlierCloud = pcl::PointCloud<pcl::PointXYZ>::Ptr(new pcl::PointCloud<pcl::PointXYZ>);
 	inlierNormalCloud = pcl::PointCloud<pcl::Normal>::Ptr(new pcl::PointCloud<pcl::Normal>);
+	m_initialized = true;
 
 	while (!m_viewer->wasStopped() && !m_stop)
 	{
@@ -130,7 +136,7 @@ void Visualizer::onRender()
 
 			Eigen::Matrix4f swapMatrix = Eigen::Matrix4f::Identity();
 
-			// Swap the dimensions: x -> y, -y -> z, -z -> x
+			// Swap the dimensions: x -> -y, y -> -x, z -> z
 			swapMatrix(0, 0) = 0.0;
 			swapMatrix(0, 1) = -1.0;
 			swapMatrix(0, 2) = 0.;
@@ -156,7 +162,7 @@ void Visualizer::onRender()
 				pcl::PointXYZ posPCL = pcl::PointXYZ(pos.x(), pos.y(), pos.z());
 				pcl::PointXYZ forwardPCL = pcl::PointXYZ(forward.x(), forward.y(), forward.z());
 				std::string id = std::to_string(keyFrames[i]->getID());
-				double color = (float)keyFrames[i]->getID() / (float)maxInd;
+				double color = max((double)keyFrames[i]->getID() / (double)maxInd, 0.2);
 				m_viewer->addArrow(forwardPCL, posPCL, 0.0, color, 0.0, false, id);
 
 				Matrix4f poseGT = swapMatrix * worldPose * keyFrames[i]->getGTPose();

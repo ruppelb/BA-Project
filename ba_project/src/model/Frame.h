@@ -11,6 +11,9 @@
 #include <opencv2/core/eigen.hpp>
 #include <memory.h>
 
+#define FRAME_GRID_ROWS 48
+#define FRAME_GRID_COLS 64
+
 using namespace std;
 
 class Frame : public std::enable_shared_from_this<Frame>

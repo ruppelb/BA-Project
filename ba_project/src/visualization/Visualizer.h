@@ -13,14 +13,16 @@ public:
 	Visualizer(std::string outputFilePath, SceneMap *map, bool displayViewingNormals = false, bool displayOutliers = false);
 	~Visualizer();
 
-	void processEvents();
+	bool isInitialized();
 
 private:
+	void processEvents();
 	void onRender();
 
 	bool m_stop;
 	bool m_displayOutliers;
 	bool m_displayViewingNormals;
+	bool m_initialized = false;
 	SceneMap *m_map;
 	pcl::visualization::PCLVisualizer::Ptr m_viewer;
 	std::thread *m_visualizationThread;

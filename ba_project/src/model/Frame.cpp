@@ -13,6 +13,14 @@ void Frame::init()
 	}
 	m_mapPoints = std::vector<std::shared_ptr<MapPoint>>(m_keypoints.size(), nullptr);
 	m_outlier = std::vector<bool>(m_keypoints.size(), false);
+
+	for (int i = 0; i < m_keypoints.size(); i++) {
+		cv::KeyPoint kp = m_keypoints[i];
+
+		
+
+	}
+
 }
 
 void Frame::setPose(Matrix4f pose)

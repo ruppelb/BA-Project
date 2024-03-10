@@ -29,6 +29,7 @@ void BundleAdjustment::run()
 	if (displayPointCloud)
 	{
 		visualizer = new Visualizer(outputPath,map, false, true);
+		while (!visualizer->isInitialized()) {};
 	}
 
 	// use new to make an object with dynamic storage duration regardless of the scope
@@ -150,7 +151,7 @@ void BundleAdjustment::run()
 
 		// Estimate pose of currentFrame
 		sfmHelper->estimatePose(currentFrame,lastFrame,&matches);
-
+		
 		float associatedRatio = associatedPoints / (float)currentFrame->getKeypointCount();
 		//cout << "Ratio associated: " << associatedRatio << endl;
 
@@ -160,7 +161,7 @@ void BundleAdjustment::run()
 		}
 		if (associatedRatio <= 0.1)
 		{
-			sfmHelper->cullRecentMapPoints(currentFrame, map);
+			sfmHelper->cullRecentMapPoints(currentFrame);
 
 			// After we set the pose for the new camera, we can triangulate points that were not recorded yet
 			std::vector<DMatch> triangulateMatches;
@@ -181,7 +182,7 @@ void BundleAdjustment::run()
 
 			if (triangulateMatches.size() > 0)
 			{
-				sfmHelper->triangulatePoints(lastFrame, currentFrame, &triangulateMatches, map, true);
+				sfmHelper->triangulatePoints(lastFrame, currentFrame, &triangulateMatches, true);
 			}
 
 			// Add frame to scene
@@ -191,7 +192,7 @@ void BundleAdjustment::run()
 			currentFrame->updateCovisibilityGraph();
 
 			// Search points in neighbor keyframes
-			sfmHelper->searchInNeighbors(currentFrame, &featureProcessor, map);
+			sfmHelper->searchInNeighbors(currentFrame, &featureProcessor,20);
 
 			if (localBA)
 			{
@@ -208,7 +209,7 @@ void BundleAdjustment::run()
 
 			if (cullFrames)
 			{
-				sfmHelper->cullRedundantKeyframes(currentFrame, map);
+				sfmHelper->cullRedundantKeyframes(currentFrame);
 			}
 		}
 
@@ -230,7 +231,7 @@ void BundleAdjustment::run()
 	optimizer->optimizeCamerasAndMapPoints(map, true, frameCounter);
 
 	//erase all remaining outliers
-	sfmHelper->eraseOutlier(map, 0);
+	sfmHelper->eraseOutlier(0);
 
 	/*
 	// print out and calculate difference between all relative poses

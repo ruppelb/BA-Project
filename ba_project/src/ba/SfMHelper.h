@@ -13,7 +13,8 @@ enum EstimationType
 {
     PNP,
     BA,
-    EssentialOrHomography
+    EssentialOrHomography,
+    GT
 };
 
 class SfMHelper
@@ -27,6 +28,8 @@ public:
 
     void setPoseEstimationType(EstimationType type);
 
+    void setMap(SceneMap* map);
+
     // Function to estimate the pose of the current frame, given the estimation type
     void estimatePose(std::shared_ptr<Frame>frame, std::shared_ptr<Frame> lastFrame, std::vector<cv::DMatch>* matches);
 
@@ -36,22 +39,22 @@ public:
     Eigen::Matrix4f convertToMatrix4f(cv::Mat R, cv::Mat t);
 
     // Triangulate points from two frames to create 3D points
-    void triangulatePoints(std::shared_ptr<Frame>frame1, std::shared_ptr<Frame>frame2, std::vector<cv::DMatch> *matches, SceneMap *map, bool checkBaseline);
+    void triangulatePoints(std::shared_ptr<Frame>frame1, std::shared_ptr<Frame>frame2, std::vector<cv::DMatch> *matches, bool checkBaseline);
 
     cv::Mat getCVProjectionMatrix(std::shared_ptr<Frame>frame);
 
     Eigen::Matrix4f setUpDebugCam(std::vector<cv::Point3f> p3d, std::vector<cv::Point2f> &points1, std::vector<cv::Point2f> &points2, cv::Mat &intr);
     
-    void searchInNeighbors(std::shared_ptr<Frame>frame, FeatureProcessor *fp, SceneMap *map);
+    void searchInNeighbors(std::shared_ptr<Frame>frame, FeatureProcessor *fp, int numNeighbors);
 
     // Function to get initial pose from constant speed assumption
-    Eigen::Matrix4f getPoseFromConstantSpeed(SceneMap *map);
+    Eigen::Matrix4f getPoseFromConstantSpeed();
 
-    void cullRecentMapPoints(std::shared_ptr<Frame>currentFrame, SceneMap *map);
+    void cullRecentMapPoints(std::shared_ptr<Frame>currentFrame);
 
-    void cullRedundantKeyframes(std::shared_ptr<Frame>currentFrame, SceneMap *map);
+    void cullRedundantKeyframes(std::shared_ptr<Frame>currentFrame);
 
-    void eraseOutlier(SceneMap *map, int currentFrameID);
+    void eraseOutlier(int currentFrameID);
 
 private:
     static SfMHelper* inst_;   // The one, single instance
@@ -62,7 +65,9 @@ private:
 
     EstimationType estimation;
     std::vector<std::shared_ptr<MapPoint>> m_recentlyAddedPoints;
+    SceneMap* m_map;
 
     void estimatePoseUsingPnP(std::shared_ptr<Frame> frame);
     void estimatePoseUsingBA(std::shared_ptr<Frame> frame);
+    void estimatePoseUsingGT(std::shared_ptr<Frame> frame);
 };

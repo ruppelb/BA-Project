@@ -87,6 +87,7 @@ void BAOptimizer::configureSolver(ceres::Solver::Options &options)
     options.max_num_iterations = m_nMaxItPerBA;
     options.num_threads = 4;
     options.logging_type = ceres::SILENT;
+    //options.dense_linear_algebra_library_type = ceres::CUDA;
 }
 
 // GlobalBAOptimizer with optimizing <3, 4> matrizes for camera poses
@@ -117,7 +118,7 @@ void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool
         // Run the solver (for one iteration).
         ceres::Solver::Summary summary;
         ceres::Solve(options, &problem, &summary);
-        //std::cout << summary.BriefReport() << std::endl;
+        std::cout << summary.BriefReport() << std::endl;
         // std::cout << summary.FullReport() << std::endl;
 
         clock_t end = clock();
@@ -155,7 +156,7 @@ void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool
 
     if (eraseOutliers)
     {
-        SfMHelper::getInstance()->eraseOutlier(optimizedMap, currentFrameID);
+        SfMHelper::getInstance()->eraseOutlier(currentFrameID);
     }
 }
 
@@ -240,7 +241,7 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap *optimizedMap
         // Run the solver (for one iteration).
         ceres::Solver::Summary summary;
         ceres::Solve(options, &problem, &summary);
-        //std::cout << summary.BriefReport() << std::endl;
+        std::cout << summary.BriefReport() << std::endl;
         // std::cout << summary.FullReport() << std::endl;
 
         clock_t end = clock();
@@ -273,12 +274,12 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap *optimizedMap
 
     if (eraseOutliers)
     {
-        SfMHelper::getInstance()->eraseOutlier(optimizedMap, currentFrameID);
+        SfMHelper::getInstance()->eraseOutlier(currentFrameID);
     }
 }
 void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<std::shared_ptr<Frame>> &frames, const std::vector<std::shared_ptr<MapPoint>> &points, ceres::Problem &problem, std::vector<Matrix<double, 6, 1>> &optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d> &optimizedPoints) const
 {
-
+    float avgObs=0.0;
     for (int i = 0; i < points.size(); ++i)
     {
         auto point = points[i];
@@ -286,7 +287,12 @@ void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<std::shared_p
         Vector3d position = Vector3d(point->getPosition().cast<double>());
 
         optimizedPoints.insert(std::make_pair(point, position));
+        avgObs += point->getNumObserved();
     }
+
+    cout << "Avg num observed (with outl): " << avgObs / points.size() << endl;
+
+    std::map<std::shared_ptr<MapPoint>, int> obsPerPoint;
 
     for (int i = 0; i < frames.size(); ++i)
     {
@@ -305,7 +311,7 @@ void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<std::shared_p
             // only process mappoints that were properly associated with keypoints and skip outliers
             if (mapPoint != nullptr && !frame->isOutlier(j))
             {
-
+                obsPerPoint[mapPoint]++;
                 Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
                 
                 // loss function (soft selection)
@@ -330,6 +336,12 @@ void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<std::shared_p
             }
         }
     }
+
+    float avgObsWithOut = 0.0;
+    for (auto it = obsPerPoint.begin(); it != obsPerPoint.end(); it++) {
+        avgObsWithOut += it->second;
+    }
+    cout << "Avg num observed: " << avgObsWithOut / points.size() << endl;
 }
 
 // MotionOnlyBAOptimizer that optimizes only the camera poses and the mappoints are fixed
@@ -359,7 +371,7 @@ void MotionOnlyBAOptimizer::optimizeCameraPose(std::shared_ptr<Frame>frame)
         // Run the solver (for one iteration).
         ceres::Solver::Summary summary;
         ceres::Solve(options, &problem, &summary);
-        //std::cout << summary.BriefReport() << std::endl;
+        std::cout << summary.BriefReport() << std::endl;
         // std::cout << summary.FullReport() << std::endl;
 
         // Update the frame position with the optimized result
@@ -440,7 +452,7 @@ void MotionOnlyBAOptimizerAngles::optimizeCameraPose(std::shared_ptr<Frame>frame
         // Run the solver (for one iteration).
         ceres::Solver::Summary summary;
         ceres::Solve(options, &problem, &summary);
-        //std::cout << summary.BriefReport() << std::endl;
+        std::cout << summary.BriefReport() << std::endl;
         // std::cout << summary.FullReport() << std::endl;
 
         // Update the frame position with the optimized result
@@ -568,7 +580,7 @@ void LocalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap,
         // Run the solver (for one iteration).
         ceres::Solver::Summary summary;
         ceres::Solve(options, &problem, &summary);
-        //std::cout << summary.BriefReport() << std::endl;
+        std::cout << summary.BriefReport() << std::endl;
         // std::cout << summary.FullReport() << std::endl;
 
         clock_t end = clock();
@@ -605,7 +617,7 @@ void LocalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap,
 
     if (eraseOutliers)
     {
-        SfMHelper::getInstance()->eraseOutlier(optimizedMap, currentFrame->getID());
+        SfMHelper::getInstance()->eraseOutlier(currentFrame->getID());
     }
 }
 

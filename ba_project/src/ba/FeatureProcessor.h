@@ -41,7 +41,7 @@ public:
 	void preprocessFrame(std::shared_ptr<Frame>frame);
 
 	// Detect features between frames and return the matches
-	vector<cv::DMatch> matchFeatures(std::shared_ptr<Frame>frame1, std::shared_ptr<Frame>frame2, float ratioThresh = 0.7f);
+	vector<cv::DMatch> matchFeatures(std::shared_ptr<Frame>frame1, std::shared_ptr<Frame>frame2, float ratioThresh = 0.6f);
 
 	// Detect features in the frame
 	void detectFeatures(std::shared_ptr<Frame>frame);

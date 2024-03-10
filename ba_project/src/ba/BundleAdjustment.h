@@ -13,7 +13,7 @@
 #include <opencv2/opencv.hpp>
 #include <opencv2/calib3d.hpp>
 
-#define DISPLAY_COLOR 0
+#define DISPLAY_COLOR 1
 #define DISPLAY_DEPTH 0
 #define DISPLAY_MATCHES 0
 
@@ -49,6 +49,7 @@ public:
         map = new SceneMap();
         sfmHelper = SfMHelper::getInstance();
         sfmHelper->setPoseEstimationType(estimation);
+        sfmHelper->setMap(map);
         initializer = new Initializer(nullptr, initType, map, sfmHelper);
         mesh = new SimpleMesh(facesType);
     }

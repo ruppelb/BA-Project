@@ -20,6 +20,9 @@ bool Initializer::initialize(std::shared_ptr<Frame>currentFrame, std::vector<DMa
 	case GTDepth:
 		return initWithGTDepth(currentFrame, matches);
 		break;
+	case GTPose:
+		success = initWithGTPose(currentFrame, matches);
+		break;
 	default:
 		break;
 	}
@@ -31,6 +34,32 @@ bool Initializer::initialize(std::shared_ptr<Frame>currentFrame, std::vector<DMa
 		return true;
 	}
 	return false;
+}
+
+bool Initializer::initWithGTPose(std::shared_ptr<Frame> currentFrame, std::vector<cv::DMatch> matches)
+{
+	Eigen::Matrix4f swapMatrix = Eigen::Matrix4f::Identity();
+
+	// Swap the dimensions: x -> -y, y -> -x, z -> z
+	swapMatrix(0, 0) = 0.0;
+	swapMatrix(1, 0) = -1.0;
+	swapMatrix(2, 0) = 0.0;
+
+	swapMatrix(0, 1) = -1.0;
+	swapMatrix(1, 1) = 0.0;
+	swapMatrix(2, 1) = 0.0;
+	
+	swapMatrix(1, 2) = 0.;
+	swapMatrix(0, 2) = 0.;
+	swapMatrix(2, 2) = 1.0;
+
+	//TODO: Fix coordinate system (resulting coordinates from cam2 to cam1 are with respect to world coordinate axis, tried to fix with swapmatrix but not working correctly)
+
+	Matrix4f pose = swapMatrix * m_refFrame->getGTPose().inverse() * currentFrame->getGTPose() * swapMatrix;
+	//pose.block(0, 3, 3, 1) = swapMatrix * pose.block(0, 3, 3, 1);
+	currentFrame->setPose(pose);
+
+	return true;
 }
 
 bool Initializer::initWithGTDepth(std::shared_ptr<Frame>currentFrame, std::vector<DMatch> matches)
@@ -116,7 +145,7 @@ bool Initializer::initWithGTDepth(std::shared_ptr<Frame>currentFrame, std::vecto
 	//cout << "Relative GT Pose \n" << relGTPose << endl;
 
 	// triangulate remaining matches
-	m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &noMapPointInRef, m_sceneMap, false);
+	m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &noMapPointInRef, false);
 
 	// add keyframes
 	m_sceneMap->addKeyFrame(m_refFrame);
@@ -132,21 +161,9 @@ bool Initializer::initPose(std::shared_ptr<Frame>currentFrame, std::vector<DMatc
 
 	if (m_sfMHelper->recoverPose(m_refFrame, currentFrame, &matches, relativePose))
 	{
-
-		//cout << "Initial Pose: \n" << relativePose << endl;
 		// Set pose of second frame
 		currentFrame->setPose(relativePose);
-
-		/*
-		// relative pose of currentframe in refframe coordinate system
-		Matrix4f relPose = m_refFrame->getPose().inverse() * currentFrame->getPose();
-		Matrix4f relGTPose = m_refFrame->getGTPose().inverse() * currentFrame->getGTPose();
-		// cout << "Relative Pose \n" << relPose << endl;
-		cout << "Relative GT Pose \n"
-			 << relGTPose << endl;
-
-		float dev = (relGTPose - relPose).block(0, 0, 3, 3).lpNorm<1>();
-		cout << "Rotation Deviation: " << dev << endl;*/
+		//cout << "Initial Pose: \n" << relativePose << endl;
 
 		return true;
 	}
@@ -160,6 +177,7 @@ void Initializer::initMap(std::shared_ptr<Frame>currentFrame, std::vector<DMatch
 {
 	// sort out outliers
 	std::vector<DMatch> triangulateMatches;
+
 	for (auto &match : matches)
 	{
 		if (!m_refFrame->isOutlier(match.queryIdx) && !currentFrame->isOutlier(match.trainIdx))
@@ -171,12 +189,39 @@ void Initializer::initMap(std::shared_ptr<Frame>currentFrame, std::vector<DMatch
 	// Triangulate initial 3D points
 	if (triangulateMatches.size() > 0)
 	{
-		m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &triangulateMatches, m_sceneMap, false);
+		m_sfMHelper->triangulatePoints(m_refFrame, currentFrame, &triangulateMatches, false);
 	}
 
 	// Add initial frames and points to the map
 	m_sceneMap->addKeyFrame(m_refFrame);
 	m_sceneMap->addKeyFrame(currentFrame);
+
+	/*
+	// test points
+	Vector3f front = (currentFrame->getPose() * Vector3f(0, 0, 0.1).homogeneous()).hnormalized();
+	std::shared_ptr<MapPoint> newMapPoint = std::make_shared<MapPoint>(front, currentFrame, Vector4uc(0, 0, 255, 255));
+	m_sceneMap->addMapPoint(newMapPoint);
+
+	Vector3f frontProj = (currentFrame->getPose().inverse() * Vector3f(0, 0, 0.1).homogeneous()).hnormalized();
+	std::shared_ptr<MapPoint> newMapPoint2 = std::make_shared<MapPoint>(frontProj, currentFrame, Vector4uc(0, 0, 127, 255));
+	m_sceneMap->addMapPoint(newMapPoint2);
+	
+	Vector3f right = (currentFrame->getPose() * Vector3f(0.1, 0, 0).homogeneous()).hnormalized();
+	std::shared_ptr<MapPoint> newMapPoint3 = std::make_shared<MapPoint>(right, currentFrame, Vector4uc(255, 0, 0, 255));
+	m_sceneMap->addMapPoint(newMapPoint3);
+
+	Vector3f rightProj = (currentFrame->getPose().inverse() * Vector3f(0.1, 0, 0).homogeneous()).hnormalized();
+	std::shared_ptr<MapPoint> newMapPoint4 = std::make_shared<MapPoint>(rightProj, currentFrame, Vector4uc(127,0,0,255));
+	m_sceneMap->addMapPoint(newMapPoint4);
+
+	Vector3f up = (currentFrame->getPose() * Vector3f(0, 0.1, 0).homogeneous()).hnormalized();
+	std::shared_ptr<MapPoint> newMapPoint5 = std::make_shared<MapPoint>(up, currentFrame, Vector4uc(0, 255, 0, 255));
+	m_sceneMap->addMapPoint(newMapPoint5);
+
+	Vector3f upProj = (currentFrame->getPose().inverse() * Vector3f(0, 0.1, 0).homogeneous()).hnormalized();
+	std::shared_ptr<MapPoint> newMapPoint6 = std::make_shared<MapPoint>(upProj, currentFrame, Vector4uc(0, 127, 0, 255));
+	m_sceneMap->addMapPoint(newMapPoint6);
+	*/
 
 	// Global BA
 	GlobalBAOptimizerAngles optimizer = GlobalBAOptimizerAngles();

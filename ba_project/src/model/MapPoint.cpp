@@ -26,6 +26,10 @@ MapPoint::MapPoint(Vector3f worldPosition, std::shared_ptr<Frame>observingFrame,
 	}
 }
 
+MapPoint::MapPoint(Vector3f worldPosition, std::shared_ptr<Frame> observingFrame, Vector4uc color)
+	:m_worldPosition(worldPosition), m_referenceColor(color), m_maxDist(0.0), m_minDist(0.0), m_referenceIndex(0)
+{}
+
 Vector2f MapPoint::getCorresponding2DKeyPointPosition(std::shared_ptr<Frame>frame)
 {
 
@@ -336,6 +340,6 @@ void MapPoint::computeReferenceColor()
 	else
 	{
 		// Return a default color (e.g., black) if the position is out of bounds
-		m_referenceColor = Vector4uc(0, 0, 0, 128);
+		m_referenceColor = Vector4uc(255, 20, 147, 128);
 	}
 }

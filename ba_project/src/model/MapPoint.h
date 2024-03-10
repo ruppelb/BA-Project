@@ -16,6 +16,8 @@ class MapPoint : public std::enable_shared_from_this<MapPoint>
 public:
 	MapPoint(Vector3f worldPosition, std::shared_ptr<Frame>observingFrame, size_t indexInFrame);
 
+	MapPoint(Vector3f worldPosition, std::shared_ptr<Frame>observingFrame, Vector4uc color);
+
 	Vector2f getCorresponding2DKeyPointPosition(std::shared_ptr<Frame>frame);
 
 	Vector3f getPosition();

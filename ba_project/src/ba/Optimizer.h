@@ -193,6 +193,68 @@ private:
     Vector4f world_posh;
 };
 
+struct RelativePoseError
+{
+    RelativePoseError(VectorXf estimatedPose)
+        : estimatedPose(estimatedPose)
+    {
+    }
+
+    template <typename T>
+    bool operator()(const T* const camera1Pose, const T* const camera2Pose , T* residuals) const
+    {
+        //convert both poses to matrices
+        T rotMat1[9];
+        ceres::AngleAxisToRotationMatrix(camera1Pose, rotMat1);
+        Matrix<T, 3, 3> MatP1(rotMat1);
+
+        Eigen::Matrix<T, 4, 4> pose1 = Eigen::Matrix<T, 4, 4>::Identity();
+        pose1.block(0, 0, 3, 3) = MatP1;
+        pose1.block(0, 3, 3, 1) = Matrix<T, 3, 1>(&camera1Pose[3]);
+        //pose1.block(3, 0, 1, 4) << T(0), T(0), T(0), T(1);
+
+        T rotMat2[9];
+        ceres::AngleAxisToRotationMatrix(camera2Pose, rotMat2);
+        Matrix<T, 3, 3> MatP2(rotMat2);
+
+        Eigen::Matrix<T, 4, 4> pose2 = Eigen::Matrix<T, 4, 4>::Identity();
+        pose2.block(0, 0, 3, 3) = MatP2;
+        pose2.block(0, 3, 3, 1) = Matrix<T, 3, 1>(&camera2Pose[3]);
+        //pose2.block(3, 0, 1, 4) << 0, 0, 0, 1;
+
+        //compute relative pose
+        const Eigen::Matrix<T, 4, 4> relPose = pose1.inverse() * pose2;
+
+        //convert to axis angle
+        T angleVec[3];
+        ceres::RotationMatrixToAngleAxis(relPose.block(0, 0, 3, 3).data(), angleVec);
+        Eigen::Matrix<T, 6, 1> relPoseAngle;
+        relPoseAngle[3] = angleVec[0]; relPoseAngle[4] = angleVec[1]; relPoseAngle[5] = angleVec[2];
+        relPoseAngle.block(0, 0, 3, 1) = relPose.block(0, 3, 3, 1);
+
+        //compute difference to estimated pose
+        const Eigen::Matrix<T, 6, 1> estimated = (estimatedPose.cast<T>());
+        const Eigen::Matrix<T, 6, 1> res = estimated - relPoseAngle;
+
+        residuals[0] = res[0];
+        residuals[1] = res[1];
+        residuals[2] = res[2];
+        residuals[3] = res[3];
+        residuals[4] = res[4];
+        residuals[5] = res[5];
+        return true;
+    }
+
+    static ceres::CostFunction* Create(const VectorXf estimatedPose)
+    {
+        return (new ceres::AutoDiffCostFunction<RelativePoseError, 6, 6, 6>(
+            new RelativePoseError(estimatedPose)));
+    }
+
+private:
+    VectorXf estimatedPose;
+};
+
 /**
  * BA optimizer - Abstract Base Class
  */
@@ -217,6 +279,7 @@ public:
 protected:
     unsigned m_nIterations;
     unsigned m_nMaxItPerBA;
+    bool m_ceresReports = false;
 
     void pruneCorrespondences(std::shared_ptr<Frame>frame, bool considerOutlier = true);
     void configureSolver(ceres::Solver::Options &options);
@@ -276,6 +339,18 @@ private:
                             bool useHuberLoss, ceres::Problem &problem, Matrix<double, 6, 1> &optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d> &optimizedPoints) const;
 };
 
+class MapOnlyBAOptimizerAngles : public BAOptimizer
+{
+public:
+    MapOnlyBAOptimizerAngles() {}
+
+    void optimizeMapPoints(SceneMap* optimizedMap, bool eraseOutliers, int currentFrameID);
+
+private:
+    void prepareConstraints(const std::vector<std::shared_ptr<Frame>>& frames, const std::vector<std::shared_ptr<MapPoint>>& points,
+        ceres::Problem& problem, std::map<std::shared_ptr<MapPoint>, Vector3d>& optimizedPoints) const;
+};
+
 class LocalBAOptimizerAngles : public BAOptimizer
 {
 public:
@@ -286,4 +361,32 @@ public:
 private:
     void prepareConstraints(const std::vector<std::shared_ptr<Frame>>& localFrames, const std::vector<std::shared_ptr<Frame>>& fixedFrames, const std::vector<std::shared_ptr<MapPoint>>& points,
         ceres::Problem& problem, std::vector<Matrix<double, 6, 1>>& optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d>& optimizedPoints) const;
+};
+
+class PoseGraphOptimizer
+{
+public:
+    PoseGraphOptimizer() : m_nIterations(3),
+        m_nMaxItPerBA(200)
+    {}
+
+    void setNbOfIterations(unsigned nIterations)
+    {
+        m_nIterations = nIterations;
+    }
+
+    void setNbOfMaxItPerBA(unsigned nMaxItPerBA)
+    {
+        m_nMaxItPerBA = nMaxItPerBA;
+    }
+
+    void optimizePoseGraph(std::vector<std::shared_ptr<Frame>> frames, std::vector<std::vector<Matrix4f>> relativePoses);
+private:
+    unsigned m_nIterations;
+    unsigned m_nMaxItPerBA;
+    bool m_ceresReports = false;
+
+    void configureSolver(ceres::Solver::Options& options);
+    void prepareConstraints(std::vector<std::shared_ptr<Frame>>& frames, std::vector<std::vector<Matrix4f>> relativePoses,
+        ceres::Problem& problem, std::vector<Matrix<double, 6, 1>>& optimizedExtr);
 };

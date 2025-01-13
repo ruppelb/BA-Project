@@ -75,11 +75,39 @@ vector<cv::DMatch> FeatureProcessor::matchFeatures(std::shared_ptr<Frame>frame1,
 			}
 		}
 
+		//Apply RANSAC to filter robust matches
+		vector<cv::DMatch> robust_matches;
+		if (unique_matches.size() > 4) {
+			
+			std::vector<Point2f> obj;
+			std::vector<Point2f> scene;
+			for (size_t i = 0; i < unique_matches.size(); i++)
+			{
+				//-- Get the keypoints from the good matches
+				obj.push_back(frame1->getKeypoint(unique_matches[i].queryIdx)->pt);
+				scene.push_back(frame2->getKeypoint(unique_matches[i].trainIdx)->pt);
+			}
+
+			//cout << "Before: " << obj.size() << endl;
+			std::vector<int> inliers;
+			cv::findHomography(obj, scene, RANSAC, 1.5, inliers, 2000, .995);
+
+			for (int i = 0; i < unique_matches.size(); i++)
+			{
+				if (inliers[i] != 0) {
+					robust_matches.push_back(unique_matches[i]);
+				}
+			}
+		}
+		else {
+			robust_matches = unique_matches;
+		}
+
 		//-- Draw matches
 		if (m_drawMatches)
 		{
 			Mat img_matches;
-			drawMatches(frame1->getColor(), frame1->getKeypoints(), frame2->getColor(), frame2->getKeypoints(), unique_matches, img_matches, Scalar::all(-1),
+			drawMatches(frame1->getColor(), frame1->getKeypoints(), frame2->getColor(), frame2->getKeypoints(), robust_matches, img_matches, Scalar::all(-1),
 						Scalar::all(-1), std::vector<char>(), DrawMatchesFlags::NOT_DRAW_SINGLE_POINTS);
 
 			//-- Show detected matches
@@ -89,8 +117,8 @@ vector<cv::DMatch> FeatureProcessor::matchFeatures(std::shared_ptr<Frame>frame1,
 			imshow("Matches", img_matches);
 			waitKey();
 		}
-		// cout << "#Matches: " << unique_matches.size() << endl;
-		return unique_matches;
+		//cout << "#Matches: " << robust_matches.size() << endl;
+		return robust_matches;
 	}
 }
 

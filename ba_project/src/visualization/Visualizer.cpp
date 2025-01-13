@@ -1,7 +1,7 @@
 #include "Visualizer.h"
 
-Visualizer::Visualizer(std::string outputFilePath, SceneMap *map, bool displayViewingNormals, bool displayOutliers)
-	: m_map(map), m_stop(false), m_displayOutliers(displayOutliers), m_displayViewingNormals(displayViewingNormals), m_outputFilePath(outputFilePath)
+Visualizer::Visualizer(std::string outputFilePath, SceneMap *map, Matrix3f intrinsics)
+	: m_map(map), m_stop(false), m_outputFilePath(outputFilePath), m_initialIntr(intrinsics)
 {
 	// start thread
 	// visualizer->processEvents()
@@ -24,9 +24,12 @@ void Visualizer::processEvents()
 	m_viewer = pcl::visualization::PCLVisualizer::Ptr(new pcl::visualization::PCLVisualizer("3D Viewer"));
 	m_viewer->setBackgroundColor(0.02, 0.02, 0.02);
 	m_viewer->addCoordinateSystem(0.25);
-	// m_viewer->initCameraParameters();
-	m_viewer->setCameraPosition(0.0, -1.0, -5.0, 0.0, -1., 0);
-	m_viewer->setCameraClipDistances(0.1, 1.0);
+	//m_viewer->setCameraClipDistances(0.001, 1.0);
+	//m_viewer->initCameraParameters();
+	m_viewer->setCameraParameters(m_initialIntr, Matrix4f::Identity());
+	m_viewer->setCameraPosition(0.0, -0.25, -1.25, 0.0, -1., 0);
+	m_viewer->registerKeyboardCallback(&Visualizer::keyboardEvent,*this);
+
 	inlierCloud = pcl::PointCloud<pcl::PointXYZRGB>::Ptr(new pcl::PointCloud<pcl::PointXYZRGB>);
 	outlierCloud = pcl::PointCloud<pcl::PointXYZ>::Ptr(new pcl::PointCloud<pcl::PointXYZ>);
 	inlierNormalCloud = pcl::PointCloud<pcl::Normal>::Ptr(new pcl::PointCloud<pcl::Normal>);
@@ -134,46 +137,84 @@ void Visualizer::onRender()
 		{
 			Matrix4f worldPose = keyFrames[0]->getGTPose().inverse();
 
-			Eigen::Matrix4f swapMatrix = Eigen::Matrix4f::Identity();
-
-			// Swap the dimensions: x -> -y, y -> -x, z -> z
-			swapMatrix(0, 0) = 0.0;
-			swapMatrix(0, 1) = -1.0;
-			swapMatrix(0, 2) = 0.;
-			swapMatrix(1, 0) = -1.0;
-			swapMatrix(1, 1) = 0.0;
-			swapMatrix(1, 2) = 0.;
-			swapMatrix(2, 0) = 0.;
-			swapMatrix(2, 1) = 0.0;
-			swapMatrix(2, 2) = 1.0;
-
 			//approx scale
 			float ourDist = ((keyFrames[0]->getPose() * Vector3f::Zero().homogeneous()).hnormalized() - (keyFrames[1]->getPose() * Vector3f::Zero().homogeneous()).hnormalized()).norm();
 			float gtDist = ((keyFrames[0]->getGTPose() * Vector3f::Zero().homogeneous()).hnormalized() - (keyFrames[1]->getGTPose() * Vector3f::Zero().homogeneous()).hnormalized()).norm();
 			float ratio = ourDist / gtDist;
 
-			int maxInd = keyFrames.back()->getID();
-			for (int i = 0; i < keyFrames.size(); i++)
-			{
-				Matrix4f pose = keyFrames[i]->getPose();
+			int maxInd = keyFrames.back()->getKeyframeID();
 
-				Vector3f pos = (pose * Vector3f::Zero().homogeneous()).hnormalized();
-				Vector3f forward = (pose * Vector4f(0.0, 0.0, 0.05, 1.0)).hnormalized();
-				pcl::PointXYZ posPCL = pcl::PointXYZ(pos.x(), pos.y(), pos.z());
-				pcl::PointXYZ forwardPCL = pcl::PointXYZ(forward.x(), forward.y(), forward.z());
-				std::string id = std::to_string(keyFrames[i]->getID());
-				double color = max((double)keyFrames[i]->getID() / (double)maxInd, 0.2);
-				m_viewer->addArrow(forwardPCL, posPCL, 0.0, color, 0.0, false, id);
+			if (m_keyframeView) {
 
-				Matrix4f poseGT = swapMatrix * worldPose * keyFrames[i]->getGTPose();
-				Vector3f posGT = ratio * (poseGT * Vector3f::Zero().homogeneous()).hnormalized();
-				Vector3f forwardGT = ratio * (poseGT * Vector4f(0.0, 0.0, 0.05 * 1/ratio, 1.0)).hnormalized();
-				pcl::PointXYZ posPCLGT = pcl::PointXYZ(posGT.x(), posGT.y(), posGT.z());
-				pcl::PointXYZ forwardPCLGT = pcl::PointXYZ(forwardGT.x(), forwardGT.y(), forwardGT.z());
-				std::string idGT = std::to_string(keyFrames[i]->getID()) + "GT";
-				m_viewer->addArrow(forwardPCLGT, posPCLGT, color,0.0 , 0.0, false, idGT);
-
+				//in this function pcl computes the up and forward vectors, but assumes up to be +y direction, but we have -y as up in opencv, so swap
+				m_viewer->setCameraParameters(keyFrames.back()->getIntrinsics(), keyFrames.back()->getPose() * swapY);
 			}
+			else {
+				for (int i = 0; i < keyFrames.size(); i++)
+				{
+					Matrix4f pose = keyFrames[i]->getPose();
+
+					Vector3f pos = (pose * Vector3f::Zero().homogeneous()).hnormalized();
+					Vector3f forward = (pose * Vector4f(0.0, 0.0, 0.025, 1.0)).hnormalized();
+					pcl::PointXYZ posPCL = pcl::PointXYZ(pos.x(), pos.y(), pos.z());
+					pcl::PointXYZ forwardPCL = pcl::PointXYZ(forward.x(), forward.y(), forward.z());
+					std::string id = std::to_string(keyFrames[i]->getKeyframeID());
+					double color = max((double)keyFrames[i]->getKeyframeID() / (double)maxInd, 0.2);
+					//m_viewer->addArrow(forwardPCL, posPCL, 0.0, color, 0.0, false, id);
+					m_viewer->addLine(forwardPCL, posPCL, 0.0, color, 0.0, id);
+					m_viewer->addSphere(posPCL, 0.005, 0.0, color, 0.0, (id+"s"));
+					//m_viewer->addCube(posPCL.x - 0.005, posPCL.x + 0.005, posPCL.y - 0.005, posPCL.y + 0.005, posPCL.z - 0.005, posPCL.z + 0.005, 0.0, color, 0.0, (id + "c"));
+
+					Matrix4f poseGT = worldPose * keyFrames[i]->getGTPose();
+					Vector3f posGT = ratio * (poseGT * Vector3f::Zero().homogeneous()).hnormalized();
+					Vector3f forwardGT = ratio * (poseGT * Vector4f(0.0, 0.0, 0.025 * 1 / ratio, 1.0)).hnormalized();
+					pcl::PointXYZ posPCLGT = pcl::PointXYZ(posGT.x(), posGT.y(), posGT.z());
+					pcl::PointXYZ forwardPCLGT = pcl::PointXYZ(forwardGT.x(), forwardGT.y(), forwardGT.z());
+					std::string idGT = std::to_string(keyFrames[i]->getKeyframeID()) + "GT";
+					//m_viewer->addArrow(forwardPCLGT, posPCLGT, color, 0.0, 0.0, false, idGT);
+					m_viewer->addLine(forwardPCLGT, posPCLGT, color, 0.0, 0.0, idGT);
+					m_viewer->addSphere(posPCLGT, 0.005, color, 0.0, 0.0, (idGT + "s"));
+
+				}
+			}
+		}
+	}
+}
+
+void Visualizer::keyboardEvent(const pcl::visualization::KeyboardEvent& kEvent, void* cookies)
+{
+	if (!m_viewer->wasStopped())
+	{
+		if((kEvent.getKeySym() == "v" || kEvent.getKeySym() == "N") && kEvent.keyDown())
+		{
+			if (m_keyframeView) {
+				//reset camera position
+				m_viewer->setCameraPosition(0.0, -0.25, -1.25, 0.0, -1., 0);
+				m_viewer->addCoordinateSystem(0.25);
+				m_keyframeView = false;
+			}
+			else {
+				m_keyframeView = true;
+				m_viewer->removeCoordinateSystem();
+			}
+
+			/*
+			pcl::visualization::Camera cam;
+			m_viewer->getCameraParameters(cam);
+			cout << cam.clip[0] << " " << cam.clip[1] << endl;
+			Matrix4d view;
+			cam.computeViewMatrix(view);
+			cout << "View Mat:\n" << view << endl;*/
+		}
+
+		if ((kEvent.getKeySym() == "n" || kEvent.getKeySym() == "N") && kEvent.keyDown())
+		{
+			m_displayViewingNormals = !m_displayViewingNormals;
+		}
+
+		if ((kEvent.getKeySym() == "m" || kEvent.getKeySym() == "M") && kEvent.keyDown())
+		{
+			m_displayOutliers = !m_displayOutliers;
 		}
 	}
 }

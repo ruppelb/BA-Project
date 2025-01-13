@@ -15,10 +15,15 @@ using namespace cv;
 const std::map<std::string, InitType> initTypeMap = {{"standard", Standard}, {"gtdepth", GTDepth}, {"gtpose", GTPose} };
 const std::map<std::string, EstimationType> estimationTypeMap = { {"pnp", PNP}, {"ba", BA}, {"2d2d", EssentialOrHomography}, {"gt", GT}};
 const std::map<std::string, FacesType> facesTypeMap = {{"poisson", Poisson}, {"greedy", GreedyProjectionTriangulation}, {"none", None}};
-const std::map<std::string, std::pair<DatasetName, std::string>> datasetNameMap = {
-	{"FreiburgXYZ", {FreiburgXYZ, "../../data/rgbd_dataset_freiburg1_xyz/"}},
-	{"FreiburgTeddy", {FreiburgTeddy, "../../data/rgbd_dataset_freiburg1_teddy/"}},
-	{"ReplicaRoom", {ReplicaRoom, "../../data/Replica/room0/"}}};
+const std::map<std::string, DatasetName> datasetNameMap = {
+	{"FreiburgXYZ", FreiburgXYZ},
+	{"FreiburgTeddy", FreiburgTeddy},
+	{"FreiburgDesk", FreiburgDesk},
+	{"ReplicaRoom", ReplicaRoom}};
+static const char* datasetPathMap[] = { "../../data/rgbd_dataset_freiburg1_xyz/",
+										"../../data/rgbd_dataset_freiburg1_teddy/",
+										"../../data/rgbd_dataset_freiburg1_desk/",
+										"../../data/Replica/room0/" };
 const std::map<std::string, FeatureType> featureTypeMap = {
 	{"harriscorner", HarrisCorner},
 	{"shitomasi", ShiTomasi},
@@ -46,13 +51,13 @@ void printHelp()
 int main(int argc, char *argv[])
 {
 	// Default values
-	InitType initType = Standard;
-	EstimationType estimation = BA;
+	InitType initType = Standard;//GTPose;
+	EstimationType estimation = BA;//GT;
 	FacesType facesType = None;
 	std::string customDatasetPath;
 	bool customPathProvided = false;
-	DatasetName selectedDataset = ReplicaRoom;
-	std::string datasetPath = datasetNameMap.find("ReplicaRoom")->second.second;
+	DatasetName selectedDataset = FreiburgXYZ;//FreiburgDesk;//FreiburgXYZ;//ReplicaRoom;;
+	std::string datasetPath = datasetPathMap[selectedDataset];
 	std::string outputPath = "../output/";
 	bool localBA = false;
 	int processedFrames = 2000; // Default number of frames
@@ -60,7 +65,7 @@ int main(int argc, char *argv[])
 	std::string reconstructionErrorDatasetPath;
 	FeatureType featureType = FeatureType::SURF;
 	bool trajectory = false;
-	bool displayPointCloud = false;
+	bool displayPointCloud = true;
 	bool cullFrames = false;
 
 	// Parse command-line arguments
@@ -117,8 +122,8 @@ int main(int argc, char *argv[])
 			auto it = datasetNameMap.find(argv[++i]);
 			if (it != datasetNameMap.end())
 			{
-				selectedDataset = it->second.first;
-				datasetPath = it->second.second;
+				selectedDataset = it->second;
+				datasetPath = datasetPathMap[selectedDataset];
 			}
 			else
 			{

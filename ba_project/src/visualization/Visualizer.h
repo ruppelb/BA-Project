@@ -10,7 +10,7 @@
 class Visualizer
 {
 public:
-	Visualizer(std::string outputFilePath, SceneMap *map, bool displayViewingNormals = false, bool displayOutliers = false);
+	Visualizer(std::string outputFilePath, SceneMap *map, Matrix3f intrinsics);
 	~Visualizer();
 
 	bool isInitialized();
@@ -18,11 +18,13 @@ public:
 private:
 	void processEvents();
 	void onRender();
+	void keyboardEvent(const pcl::visualization::KeyboardEvent& kEvent,void* cookies);
 
 	bool m_stop;
-	bool m_displayOutliers;
-	bool m_displayViewingNormals;
+	bool m_displayOutliers = true;
+	bool m_displayViewingNormals = false;
 	bool m_initialized = false;
+	bool m_keyframeView = false;
 	SceneMap *m_map;
 	pcl::visualization::PCLVisualizer::Ptr m_viewer;
 	std::thread *m_visualizationThread;
@@ -31,4 +33,7 @@ private:
 	pcl::PointCloud<pcl::PointXYZ>::Ptr outlierCloud;
 	pcl::PointCloud<pcl::Normal>::Ptr inlierNormalCloud;
 	std::string m_outputFilePath;
+
+	Matrix3f m_initialIntr = Matrix3f::Identity();
+	Matrix4f swapY = (Eigen::Matrix4f() << 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1).finished();
 };

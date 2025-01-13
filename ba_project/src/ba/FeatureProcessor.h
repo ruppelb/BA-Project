@@ -10,6 +10,7 @@
 #include "opencv2/xfeatures2d.hpp"
 #include <opencv2/xfeatures2d/nonfree.hpp>
 #include <opencv2/imgproc.hpp>
+#include <opencv2/calib3d.hpp>
 
 class Frame;
 

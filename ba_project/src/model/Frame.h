@@ -32,6 +32,9 @@ public:
 	void eraseAssociatedMapPoint(int index);
 	void setOutlier(int index);
 	void setInlier(int index);
+	void setReferenceForFrame(int index);
+	int getValidMapPointCount();
+	int getReferenceForFrame();
 	Matrix4f getPose();
 	Matrix4f getGTPose();
 	bool hasValidPose();
@@ -48,6 +51,7 @@ public:
 	vector<cv::Point2f> getCorners();
 	bool isOutlier(int index);
 	int getID();
+	int getKeyframeID();
 	Vector3f getWorldPos();
 	double getTimeStamp();
 	int getHeight();
@@ -63,8 +67,10 @@ public:
 	float getMedianMapPointDepth();
 
 	void erase();
-	void setKeyFrame();
+	void setKeyFrame(int keyframeID);
 	bool isKeyFrame();
+
+	bool observes(std::shared_ptr<MapPoint> point);
 
 	template <typename T>
 	std::ostream &operator<<(std::ostream &outs)
@@ -74,6 +80,7 @@ public:
 
 private:
 	int m_frameID;
+	int m_keyframeID;
 
 	// gt attributes
 	cv::Mat m_color;
@@ -93,6 +100,8 @@ private:
 	std::map<std::shared_ptr<Frame>, int> m_covisibilityWeights;
 	std::vector<std::shared_ptr<Frame>> m_orderedCovisibilityFrames;
 	// std::vector<int> m_orderedCovisibilityWeights;
+
+	unsigned int m_referenceForFrame = 0;
 
 	// for corner detectors
 	vector<cv::Point2f> m_corners;

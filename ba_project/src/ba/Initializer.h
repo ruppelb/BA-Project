@@ -36,10 +36,11 @@ private:
 	bool initPose(std::shared_ptr<Frame>currentFrame, std::vector<cv::DMatch> matches);
 
 	// initialize scene map
-	void initMap(std::shared_ptr<Frame>currentFrame, std::vector<cv::DMatch> matches);
+	bool initMap(std::shared_ptr<Frame>currentFrame, std::vector<cv::DMatch> matches);
 
 	InitType m_type;
 	std::shared_ptr<Frame>m_refFrame;
 	SceneMap *m_sceneMap;
 	SfMHelper *m_sfMHelper;
+	std::vector<bool> m_mask;
 };

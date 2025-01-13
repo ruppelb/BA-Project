@@ -233,26 +233,26 @@ void MapPoint::computeDescriptor()
 		}
 	}
 
-	int index = 0;
-	int smallestDis = INT_MAX;
-	for (int i = 0; i < descriptors.size(); i++)
+int index = 0;
+int smallestDis = INT_MAX;
+for (int i = 0; i < descriptors.size(); i++)
+{
+	std::vector<float> curDistances = distances[i];
+
+	sort(curDistances.begin(), curDistances.end());
+	int medianDist = curDistances[((descriptors.size() / 2.0) - 1)];
+
+	if (medianDist < smallestDis)
 	{
-		std::vector<float> curDistances = distances[i];
-
-		sort(curDistances.begin(), curDistances.end());
-		int medianDist = curDistances[((descriptors.size() / 2.0) - 1)];
-
-		if (medianDist < smallestDis)
-		{
-			smallestDis = medianDist;
-			index = i;
-		}
+		smallestDis = medianDist;
+		index = i;
 	}
+}
 
-	{
-		std::lock_guard<std::mutex> lock(m_pointMutex);
-		m_descriptor = descriptors[index].clone();
-	}
+{
+	std::lock_guard<std::mutex> lock(m_pointMutex);
+	m_descriptor = descriptors[index].clone();
+}
 }
 
 bool MapPoint::isObservedBy(std::shared_ptr<Frame>frame)
@@ -318,6 +318,50 @@ bool MapPoint::isInvalid()
 	return m_invalid;
 }
 
+void MapPoint::setReferenceForFrame(int index)
+{
+	std::lock_guard<std::mutex> lock(m_pointMutex);
+	m_referenceForFrame = index;
+}
+
+int MapPoint::getReferenceForFrame()
+{
+	std::lock_guard<std::mutex> lock(m_pointMutex);
+	return m_referenceForFrame;
+}
+
+void MapPoint::setLastFrameObserved(int index)
+{
+	std::lock_guard<std::mutex> lock(m_pointMutex);
+	m_lastFrameObserved = index;
+}
+
+int MapPoint::getLastFrameObserved()
+{
+	std::lock_guard<std::mutex> lock(m_pointMutex);
+	return m_lastFrameObserved;
+}
+
+void MapPoint::increaseFound()
+{
+	std::lock_guard<std::mutex> lock(m_pointMutex);
+	m_found++;
+}
+
+void MapPoint::increaseVisible()
+{
+	std::lock_guard<std::mutex> lock(m_pointMutex);
+	m_visible++;
+}
+
+float MapPoint::getFoundRatio()
+{
+	std::lock_guard<std::mutex> lock(m_pointMutex);
+
+	return m_found / static_cast<float>(m_visible);
+}
+
+
 void MapPoint::computeReferenceColor()
 {
 	// Get the 2D keypoint position for this map point in the frame
@@ -334,8 +378,9 @@ void MapPoint::computeReferenceColor()
 		cv::Mat interpolated;
 		cv::getRectSubPix(colorImage, cv::Size(1, 1), cv::Point2f(keypointPosition.x(), keypointPosition.y()), interpolated);
 		cv::Vec3b color = interpolated.at<cv::Vec3b>(0, 0);
-		// Convert the color to Vector4uc format and return
-		m_referenceColor = Vector4uc(color[0], color[1], color[2], 255); // Assuming full opacity
+
+		// Convert the color to Vector4uc format and return (switch order since values returned by OpenCV are still BGR and not RGB, although image is converted)
+		m_referenceColor = Vector4uc(color[2], color[1], color[0], 255); // Assuming full opacity
 	}
 	else
 	{

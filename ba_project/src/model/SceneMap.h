@@ -36,9 +36,13 @@ public:
 	std::vector<float> getMutable3DPointForMapPoint(MapPoint &mapPoint);
 	int getMapPointCount();
 	int getKeyFrameCount();
+	int getLastKeyFrameID();
 	void eraseKeyFrame(std::shared_ptr<Frame>frame);
 
 private:
 	std::mutex m_mapMutex;
 	std::mutex m_frameMutex;
+
+	int m_lastKeyFrameID = 0; //this saves the frame id of the last keyframe that was added
+	int m_currentKeyFrameID = 0;
 };

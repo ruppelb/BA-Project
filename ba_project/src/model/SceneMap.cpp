@@ -6,10 +6,11 @@ SceneMap::SceneMap()
 
 void SceneMap::addKeyFrame(std::shared_ptr<Frame>frame)
 {
-	frame->setKeyFrame();
+	frame->setKeyFrame(m_currentKeyFrameID++);
 
 	std::lock_guard<std::mutex> lock(m_frameMutex);
 	m_keyframes.insert(frame);
+	m_lastKeyFrameID = frame->getID();
 }
 
 void SceneMap::addMapPoint(std::shared_ptr<MapPoint>point)
@@ -62,4 +63,9 @@ int SceneMap::getKeyFrameCount()
 {
 	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_keyframes.size();
+}
+
+int SceneMap::getLastKeyFrameID()
+{
+	return m_lastKeyFrameID;
 }

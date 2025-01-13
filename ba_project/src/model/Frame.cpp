@@ -92,6 +92,32 @@ void Frame::setInlier(int index)
 	m_outlier[index] = false;
 }
 
+void Frame::setReferenceForFrame(int index)
+{
+	std::lock_guard<std::mutex> lock(m_frameMutex);
+	m_referenceForFrame = index;
+}
+
+int Frame::getValidMapPointCount()
+{
+	std::lock_guard<std::mutex> lock(m_frameMutex);
+
+	int points = 0;
+
+	for (int i = 0; i < m_mapPoints.size(); i++) {
+		if (m_mapPoints[i]) {
+			points++;
+		}
+	}
+	return points;
+}
+
+int Frame::getReferenceForFrame()
+{
+	std::lock_guard<std::mutex> lock(m_frameMutex);
+	return m_referenceForFrame;
+}
+
 Matrix4f Frame::getPose()
 {
 	std::lock_guard<std::mutex> lock(m_frameMutex);
@@ -194,6 +220,12 @@ int Frame::getID()
 {
 	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_frameID;
+}
+
+int Frame::getKeyframeID()
+{
+	std::lock_guard<std::mutex> lock(m_frameMutex);
+	return m_keyframeID;
 }
 
 Vector3f Frame::getWorldPos()
@@ -447,12 +479,28 @@ void Frame::erase()
 	m_mapPoints.clear();
 }
 
-void Frame::setKeyFrame()
+void Frame::setKeyFrame(int keyframeID)
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	m_isKeyFrame = true;
+	m_keyframeID = keyframeID;
 }
 
 bool Frame::isKeyFrame()
 {
+	std::lock_guard<std::mutex> lock(m_frameMutex);
 	return m_isKeyFrame;
+}
+
+bool Frame::observes(std::shared_ptr<MapPoint> point)
+{
+	std::lock_guard<std::mutex> lock(m_frameMutex);
+
+	for (int i = 0; i < m_mapPoints.size(); i++) {
+		if (m_mapPoints[i] == point) {
+			return true;
+		}
+	}
+
+	return false;
 }

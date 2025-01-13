@@ -40,8 +40,18 @@ void BAOptimizer::pruneCorrespondences(std::shared_ptr<Frame>frame, bool conside
                     continue;
                 }
 
-                // check if depth bounds mappoint is inside the scale pyramid of the points reference frame
                 float worldDist = (mapPoint->getPosition() - frame->getWorldPos()).norm();
+                
+                /*
+                //filter out too large distance values, that can result from optimizing point coordinates from wrong correspondences 
+                //Unlikely ocurrence for a point being that far from camera. TODO: find a nicer solution to filter large distance values
+                if (worldDist > 15) {
+                    frame->setOutlier(i);
+                    numOutlier++;
+                    continue;
+                }*/
+                /*
+                // check if depth bounds mappoint is inside the scale pyramid of the points reference frame
                 float minDist = mapPoint->getMinDistance();
                 float maxDist = mapPoint->getMaxDistance();
                 if (worldDist > maxDist || worldDist < minDist)
@@ -49,11 +59,11 @@ void BAOptimizer::pruneCorrespondences(std::shared_ptr<Frame>frame, bool conside
                     frame->setOutlier(i);
                     numOutlier++;
                     continue;
-                }
+                }*/
 
                 Vector2f projPos = (intr * camspacePos).hnormalized();
 
-                float squaredDist = (projPos - keyPointPos).norm();
+                float squaredDist = (projPos - keyPointPos).squaredNorm();
                 float chiSquare = squaredDist * invSigmaP;
 
                 if (chiSquare > chiThresh)
@@ -87,7 +97,7 @@ void BAOptimizer::configureSolver(ceres::Solver::Options &options)
     options.max_num_iterations = m_nMaxItPerBA;
     options.num_threads = 4;
     options.logging_type = ceres::SILENT;
-    //options.dense_linear_algebra_library_type = ceres::CUDA;
+    options.dense_linear_algebra_library_type = ceres::CUDA;
 }
 
 // GlobalBAOptimizer with optimizing <3, 4> matrizes for camera poses
@@ -118,8 +128,10 @@ void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool
         // Run the solver (for one iteration).
         ceres::Solver::Summary summary;
         ceres::Solve(options, &problem, &summary);
-        std::cout << summary.BriefReport() << std::endl;
-        // std::cout << summary.FullReport() << std::endl;
+        if (m_ceresReports) {
+            std::cout << summary.BriefReport() << std::endl;
+            // std::cout << summary.FullReport() << std::endl;
+        }
 
         clock_t end = clock();
         double elapsedSecs = double(end - begin) / CLOCKS_PER_SEC;
@@ -149,8 +161,9 @@ void GlobalBAOptimizer::optimizeCamerasAndMapPoints(SceneMap *optimizedMap, bool
             newExtr.block(0, 3, 3, 1) = optimizedExtr[i].block(0, 3, 3, 1).cast<float>();
             frames.at(i)->setPose(newExtr.inverse());
 
-            // remove outlier from all frames
-            pruneCorrespondences(frames.at(i), false);
+            if (eraseOutliers) {
+                pruneCorrespondences(frames.at(i), false);
+            }
         }
     }
 
@@ -193,7 +206,7 @@ void GlobalBAOptimizer::prepareConstraints(const std::vector<std::shared_ptr<Fra
                 auto loss_function = new ceres::HuberLoss(sqrt(5.991));
 
                 //don't optimize pose for keyframe 0 since it is our world anchor
-                if (frame->getID() == 0) {
+                if (frame->getKeyframeID() == 0) {
                     ceres::CostFunction* cost_function = PointOnlyReprojectionError::Create(keypointPos, frame->getPose().inverse(), frame->getIntrinsics());
 
                     problem.AddResidualBlock(cost_function,
@@ -241,8 +254,10 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap *optimizedMap
         // Run the solver (for one iteration).
         ceres::Solver::Summary summary;
         ceres::Solve(options, &problem, &summary);
-        std::cout << summary.BriefReport() << std::endl;
-        // std::cout << summary.FullReport() << std::endl;
+        if (m_ceresReports) {
+            std::cout << summary.BriefReport() << std::endl;
+            // std::cout << summary.FullReport() << std::endl;
+        }
 
         clock_t end = clock();
         double elapsedSecs = double(end - begin) / CLOCKS_PER_SEC;
@@ -255,6 +270,14 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap *optimizedMap
             auto mappoint = points[i];
 
             Vector3f optPointPos = optimizedPoints.find(mappoint)->second.cast<float>();
+            Vector3f oldPointPos = mappoint->getPosition();
+
+            //check if difference in point position is reasonable, to filter large values resulting from optimizing a wrong correspondence
+            //TODO: Check if criterion is good (probably not)
+            if (oldPointPos.norm() / optPointPos.norm() < .1) {
+                cout << "Sorted out point with norm: " << optPointPos.norm() << endl;
+            }
+
             mappoint->setPosition(optPointPos);
         }
         // for all frames/cameras update their pose (assuming the same indexes in m_keyframes and optimizedPoses)
@@ -267,8 +290,9 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap *optimizedMap
             newExtr.block(0, 3, 3, 1) = optimizedExtr[i].block(3, 0, 3, 1).cast<float>();
             frames.at(i)->setPose(newExtr.inverse());
 
-            // remove outlier from all frames
-            pruneCorrespondences(frames.at(i), false);
+            if (eraseOutliers) {
+                pruneCorrespondences(frames.at(i), false);
+            }
         }
     }
 
@@ -277,6 +301,7 @@ void GlobalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap *optimizedMap
         SfMHelper::getInstance()->eraseOutlier(currentFrameID);
     }
 }
+
 void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<std::shared_ptr<Frame>> &frames, const std::vector<std::shared_ptr<MapPoint>> &points, ceres::Problem &problem, std::vector<Matrix<double, 6, 1>> &optimizedExtr, std::map<std::shared_ptr<MapPoint>, Vector3d> &optimizedPoints) const
 {
     float avgObs=0.0;
@@ -313,12 +338,12 @@ void GlobalBAOptimizerAngles::prepareConstraints(const std::vector<std::shared_p
             {
                 obsPerPoint[mapPoint]++;
                 Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
-                
+
                 // loss function (soft selection)
                 auto loss_function = new ceres::HuberLoss(sqrt(5.991));
 
                 //don't optimize pose for keyframe 0 since it is our world anchor
-                if (frame->getID() == 0) {
+                if (frame->getKeyframeID() == 0) {
                     ceres::CostFunction* cost_function = PointOnlyReprojectionError::Create(keypointPos, extr, frame->getIntrinsics());
 
                     problem.AddResidualBlock(cost_function,
@@ -371,8 +396,10 @@ void MotionOnlyBAOptimizer::optimizeCameraPose(std::shared_ptr<Frame>frame)
         // Run the solver (for one iteration).
         ceres::Solver::Summary summary;
         ceres::Solve(options, &problem, &summary);
-        std::cout << summary.BriefReport() << std::endl;
-        // std::cout << summary.FullReport() << std::endl;
+        if (m_ceresReports) {
+            std::cout << summary.BriefReport() << std::endl;
+            // std::cout << summary.FullReport() << std::endl;
+        }
 
         // Update the frame position with the optimized result
         Matrix4f newPose = Matrix4f::Identity();
@@ -407,7 +434,7 @@ void MotionOnlyBAOptimizer::prepareConstraints(std::shared_ptr<Frame>frame, cons
             Vector3d pointPos = Vector3d(mapPoint->getPosition().cast<double>());
             optimizedPoints.insert(std::make_pair(mapPoint, pointPos));
 
-            Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
+            Vector2f keypointPos = Vector2f(frame->getKeypoint(j)->pt.x, frame->getKeypoint(j)->pt.y); //mapPoint->getCorresponding2DKeyPointPosition(frame);
 
             ceres::CostFunction *cost_function = PoseOnlyReprojectionError::Create(keypointPos, frame->getIntrinsics(), mapPoint->getPosition().homogeneous());
 
@@ -452,8 +479,10 @@ void MotionOnlyBAOptimizerAngles::optimizeCameraPose(std::shared_ptr<Frame>frame
         // Run the solver (for one iteration).
         ceres::Solver::Summary summary;
         ceres::Solve(options, &problem, &summary);
-        std::cout << summary.BriefReport() << std::endl;
-        // std::cout << summary.FullReport() << std::endl;
+        if (m_ceresReports) {
+            std::cout << summary.BriefReport() << std::endl;
+            // std::cout << summary.FullReport() << std::endl;
+        }
 
         // Update the frame position with the optimized result
 
@@ -487,7 +516,7 @@ void MotionOnlyBAOptimizerAngles::prepareConstraints(std::shared_ptr<Frame>frame
             Vector3d pointPos = Vector3d(mapPoint->getPosition().cast<double>());
             optimizedPoints.insert(std::make_pair(mapPoint, pointPos));
 
-            Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
+            Vector2f keypointPos = Vector2f(frame->getKeypoint(j)->pt.x, frame->getKeypoint(j)->pt.y);//mapPoint->getCorresponding2DKeyPointPosition(frame);
 
             ceres::CostFunction *cost_function =
                 PoseOnlyAngleReprojectionError::Create(
@@ -580,8 +609,10 @@ void LocalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap,
         // Run the solver (for one iteration).
         ceres::Solver::Summary summary;
         ceres::Solve(options, &problem, &summary);
-        std::cout << summary.BriefReport() << std::endl;
-        // std::cout << summary.FullReport() << std::endl;
+        if (m_ceresReports) {
+            std::cout << summary.BriefReport() << std::endl;
+            // std::cout << summary.FullReport() << std::endl;
+        }
 
         clock_t end = clock();
         double elapsedSecs = double(end - begin) / CLOCKS_PER_SEC;
@@ -614,10 +645,10 @@ void LocalBAOptimizerAngles::optimizeCamerasAndMapPoints(SceneMap* optimizedMap,
             pruneCorrespondences(fixedFrames[i], false);
         }
     }
-
+    
     if (eraseOutliers)
     {
-        SfMHelper::getInstance()->eraseOutlier(currentFrame->getID());
+        SfMHelper::getInstance()->eraseOutlier(currentFrame->getKeyframeID());
     }
 }
 
@@ -657,7 +688,7 @@ void LocalBAOptimizerAngles::prepareConstraints(const std::vector<std::shared_pt
                 auto loss_function = new ceres::HuberLoss(sqrt(5.991));
 
                 //don't optimize pose for keyframe 0 since it is our world anchor
-                if (frame->getID() == 0) {
+                if (frame->getKeyframeID() == 0) {
                     ceres::CostFunction* cost_function = PointOnlyReprojectionError::Create(keypointPos, extr, frame->getIntrinsics());
 
                     problem.AddResidualBlock(cost_function,
@@ -707,4 +738,159 @@ void LocalBAOptimizerAngles::prepareConstraints(const std::vector<std::shared_pt
 
     }
 
+}
+
+void PoseGraphOptimizer::optimizePoseGraph(std::vector<std::shared_ptr<Frame>> frames, std::vector<std::vector<Matrix4f>> relativePoses)
+{
+    for (int i = 0; i < m_nIterations; ++i)
+    {
+
+        //variables storing results of optimization
+        std::vector<Matrix<double, 6, 1>> optimizedExtr = std::vector<Matrix<double, 6, 1>>(frames.size());
+
+        // Prepare BA constraints.
+        ceres::Problem problem;
+        prepareConstraints(frames, relativePoses, problem, optimizedExtr);
+
+        // Configure options for the solver.
+        ceres::Solver::Options options;
+        configureSolver(options);
+
+        // Run the solver (for one iteration).
+        ceres::Solver::Summary summary;
+        ceres::Solve(options, &problem, &summary);
+        if (m_ceresReports) {
+            std::cout << summary.BriefReport() << std::endl;
+            // std::cout << summary.FullReport() << std::endl;
+        }
+
+        // Apply optimized results to data structures
+        for (int i = 0; i < frames.size(); ++i)
+        {
+            Matrix4f newExtr = Matrix4f::Identity();
+            Matrix<double, 3, 3> newRot;
+            ceres::AngleAxisToRotationMatrix(optimizedExtr[i].block(0, 0, 3, 1).data(), newRot.data());
+            newExtr.block(0, 0, 3, 3) = newRot.cast<float>();
+            newExtr.block(0, 3, 3, 1) = optimizedExtr[i].block(3, 0, 3, 1).cast<float>();
+            frames.at(i)->setPose(newExtr.inverse());
+
+            //TODO: remove outlier from all frames???
+        }
+    }
+}
+
+void PoseGraphOptimizer::configureSolver(ceres::Solver::Options& options)
+{
+    // Ceres options.
+    options.trust_region_strategy_type = ceres::TrustRegionStrategyType::LEVENBERG_MARQUARDT;
+    options.use_nonmonotonic_steps = false;
+    options.linear_solver_type = ceres::DENSE_SCHUR; // DENSE_SCHUR advised; Ceres tutorial says that it is "well large for DENSE_QR anyways"
+    options.minimizer_progress_to_stdout = 1;
+    options.max_num_iterations = m_nMaxItPerBA;
+    options.num_threads = 4;
+    options.logging_type = ceres::SILENT;
+    //options.dense_linear_algebra_library_type = ceres::CUDA;
+}
+
+void PoseGraphOptimizer::prepareConstraints(std::vector<std::shared_ptr<Frame>>& frames, std::vector<std::vector<Matrix4f>> relativePoses, ceres::Problem& problem, std::vector<Matrix<double, 6, 1>>& optimizedExtr)
+{
+
+}
+
+void MapOnlyBAOptimizerAngles::optimizeMapPoints(SceneMap* optimizedMap, bool eraseOutliers, int currentFrameID)
+{
+    // We optimize on all MapPoints {Vector3f} only
+    auto frames = optimizedMap->getKeyFrames();
+    auto points = optimizedMap->getMapPoints();
+
+    for (int i = 0; i < m_nIterations; ++i)
+    {
+
+        std::map<std::shared_ptr<MapPoint>, Vector3d> optimizedPoints;
+
+        // Prepare BA constraints.
+        ceres::Problem problem;
+        prepareConstraints(frames, points, problem, optimizedPoints);
+
+        // Configure options for the solver.
+        ceres::Solver::Options options;
+        configureSolver(options);
+
+        clock_t begin = clock();
+        // Run the solver (for one iteration).
+        ceres::Solver::Summary summary;
+        ceres::Solve(options, &problem, &summary);
+        if (m_ceresReports) {
+            std::cout << summary.BriefReport() << std::endl;
+            // std::cout << summary.FullReport() << std::endl;
+        }
+
+        clock_t end = clock();
+        double elapsedSecs = double(end - begin) / CLOCKS_PER_SEC;
+
+        // Store result from optimizedPoints to the optimized SceneMap
+        // for all mappoints from the original scenemap update their position
+        for (int i = 0; i < points.size(); ++i)
+        {
+            auto mappoint = points[i];
+
+            Vector3f optPointPos = optimizedPoints.find(mappoint)->second.cast<float>();
+            mappoint->setPosition(optPointPos);
+        }
+        // for all frames/cameras remove outliers
+        for (int i = 0; i < frames.size(); ++i)
+        {
+            // remove outlier from all frames
+            pruneCorrespondences(frames.at(i), false);
+        }
+    }
+    
+    if (eraseOutliers)
+    {
+        SfMHelper::getInstance()->eraseOutlier(currentFrameID);
+    }
+}
+
+void MapOnlyBAOptimizerAngles::prepareConstraints(const std::vector<std::shared_ptr<Frame>>& frames, const std::vector<std::shared_ptr<MapPoint>>& points, ceres::Problem& problem, std::map<std::shared_ptr<MapPoint>, Vector3d>& optimizedPoints) const
+{
+    float avgObs = 0.0;
+    for (int i = 0; i < points.size(); ++i)
+    {
+        auto point = points[i];
+
+        Vector3d position = Vector3d(point->getPosition().cast<double>());
+
+        optimizedPoints.insert(std::make_pair(point, position));
+        avgObs += point->getNumObserved();
+    }
+
+    cout << "Avg num observed (with outl): " << avgObs / points.size() << endl;
+
+    for (int i = 0; i < frames.size(); ++i)
+    {
+        auto frame = frames[i];
+        auto visibleMapPoints = frame->getMapPoints();
+
+        Matrix4f extr = frame->getPose().inverse();
+
+        for (int j = 0; j < visibleMapPoints.size(); ++j)
+        {
+            auto mapPoint = visibleMapPoints.at(j);
+
+            // only process mappoints that were properly associated with keypoints and skip outliers
+            if (mapPoint != nullptr && !frame->isOutlier(j))
+            {
+                Vector2f keypointPos = mapPoint->getCorresponding2DKeyPointPosition(frame);
+
+                // loss function (soft selection)
+                auto loss_function = new ceres::HuberLoss(sqrt(5.991));
+
+                ceres::CostFunction* cost_function = PointOnlyReprojectionError::Create(keypointPos, extr, frame->getIntrinsics());
+
+                problem.AddResidualBlock(cost_function,
+                    loss_function,
+                    (optimizedPoints.find(mapPoint)->second).data());
+            }
+        }
+    }
 }

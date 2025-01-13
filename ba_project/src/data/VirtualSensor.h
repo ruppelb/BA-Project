@@ -16,6 +16,7 @@ enum DatasetName
 {
 	FreiburgXYZ,
 	FreiburgTeddy,
+	FreiburgDesk,
 	ReplicaRoom
 };
 
@@ -35,7 +36,7 @@ public:
 	{
 		m_baseDir = datasetDir;
 
-		if (datasetname == DatasetName::FreiburgXYZ || datasetname == DatasetName::FreiburgTeddy)
+		if (datasetname == DatasetName::FreiburgXYZ || datasetname == DatasetName::FreiburgTeddy || datasetname == DatasetName::FreiburgDesk)
 		{
 			return loadFreiburg(datasetname);
 		}
@@ -83,6 +84,8 @@ public:
 			traj.setIdentity();
 			file >> traj(0) >> traj(1) >> traj(2) >> traj(3) >> traj(4) >> traj(5) >> traj(6) >> traj(7) >> traj(8) >> traj(9) >> traj(10) >> traj(11) >> traj(12) >> traj(13) >> traj(14) >> traj(15);
 
+			//TODO: check if world pose or extrinsics
+			
 			// traj = traj.inverse().eval(); // could be a GT trajectory convention from Freiburg datasets?
 			m_trajectory.push_back(traj);
 
@@ -209,19 +212,58 @@ public:
 		}
 
 		// find transformation (simple nearest neighbor, linear search)
-		double timestamp = m_depthImagesTimeStamps[m_currentIdx];
+		double timestamp = m_colorImagesTimeStamps[m_currentIdx];
 		double min = std::numeric_limits<double>::max();
+		double min2 = std::numeric_limits<double>::max();
 		int idx = 0;
+		int idx2 = 0;
 		for (unsigned int i = 0; i < m_trajectory.size(); ++i)
 		{
 			double d = abs(m_trajectoryTimeStamps[i] - timestamp);
 			if (min > d)
 			{
+				min2 = min;
+				idx2 = idx;
+
 				min = d;
 				idx = i;
 			}
+			else if (min <= d && min2 > d) {
+				min2 = d;
+				idx2 = i;
+			}
 		}
-		m_currentTrajectory = m_trajectory[idx];
+		
+		//linearly interpolate between both transforms
+		if (idx > idx2) {
+			int idxBuff = idx;
+			double minBuff = min;
+			idx = idx2;
+			idx2 = idxBuff;
+			min = min2;
+			min2 = minBuff;
+		}
+
+		float minNormalized = min / (min + min2);
+		float min2Normalized = min2 / (min + min2);
+
+		Eigen::Vector3f translation1 = m_trajectory[idx].block<3, 1>(0, 3);		
+		Eigen::Matrix3f rot1 = m_trajectory[idx].block<3, 3>(0, 0);
+		Eigen::Quaternionf quat1(rot1);
+
+		Eigen::Vector3f translation2 = m_trajectory[idx2].block<3, 1>(0, 3);
+		Eigen::Matrix3f rot2 = m_trajectory[idx2].block<3, 3>(0, 0);
+		Eigen::Quaternionf quat2(rot2);
+
+		Eigen::Matrix3f combinedRot = quat1.slerp(minNormalized, quat2).toRotationMatrix();
+		Eigen::Vector3f combinedTransl = translation1 + (minNormalized * (translation2-translation1));
+
+		Eigen::Matrix4f transf = Matrix4f::Identity();
+		transf.block<3, 3>(0, 0) = combinedRot;
+		transf.block<3, 1>(0, 3) = combinedTransl;
+		
+
+		m_currentTrajectory = transf;//m_trajectory[idx];
 
 		return true;
 	}
@@ -353,8 +395,10 @@ private:
 			if (rot.norm() == 0)
 				break;
 
-			transf = transf.inverse().eval();
-
+			//transf contains pose of the frame (i.e. given in units of world coordinate system).
+			//Here, the camera coordinate system is like OPENCV: +x right, +y down, +z forward
+			//TODO: Verify: Map to world coordinate system by swapping: x -> -y, y -> -x, z -> z 
+			//transf = transf.inverse().eval();
 			timestamps.push_back(timestamp);
 			result.push_back(transf);
 		}

@@ -60,6 +60,16 @@ public:
 
 	bool isInvalid();
 
+	void setReferenceForFrame(int index);
+	int getReferenceForFrame();
+
+	void setLastFrameObserved(int index);
+	int getLastFrameObserved();
+
+	void increaseFound();
+	void increaseVisible();
+	float getFoundRatio();
+
 	std::string toString()
 	{
 		return std::string("[" + std::to_string(m_worldPosition.x()) + ", " + std::to_string(m_worldPosition.y()) + ", " + std::to_string(m_worldPosition.z()) + "]");
@@ -82,4 +92,9 @@ private:
 	float m_minDist;
 
 	bool m_invalid = false;
+
+	unsigned int m_referenceForFrame = 0;
+	int m_found = 1;
+	int m_visible = 1;
+	int m_lastFrameObserved = 0;
 };

@@ -13,7 +13,7 @@
 #include <opencv2/opencv.hpp>
 #include <opencv2/calib3d.hpp>
 
-#define DISPLAY_COLOR 1
+#define DISPLAY_COLOR 0
 #define DISPLAY_DEPTH 0
 #define DISPLAY_MATCHES 0
 
@@ -39,6 +39,12 @@ private:
     FeatureType featureType;
     bool displayPointCloud;
     bool cullFrames;
+    int associatedPoints = 0;
+
+    // use new to make an object with dynamic storage duration regardless of the scope
+    std::shared_ptr<Frame>initialFrame = nullptr;
+    std::shared_ptr<Frame>lastFrame = nullptr;
+    Matrix4f lastLastPose = Matrix4f::Identity();
 
 public:
     BundleAdjustment(FeatureType featureType, InitType initType, EstimationType estimation, FacesType facesType, std::string datasetPath, DatasetName datasetName, std::string outputPath, bool localBA, int processedFrames, bool trajectory, bool displayPointCloud, bool cullFrames) : featureType(featureType), initType(initType), estimation(estimation), facesType(facesType), datasetPath(datasetPath), datasetName(datasetName), outputPath(outputPath), localBA(localBA), processedFrames(processedFrames), trajectory(trajectory), displayPointCloud(displayPointCloud), cullFrames(cullFrames)
@@ -71,4 +77,7 @@ public:
 
     // Run bundle adjustment
     void run();
+
+    bool trackMotionModel(std::shared_ptr<Frame>currentFrame, std::shared_ptr<Frame>lastFrame, std::vector<cv::DMatch>* matches);
+    bool trackLastFrame(std::shared_ptr<Frame> currentFrame, std::shared_ptr<Frame> lastFrame, std::vector<cv::DMatch>* matches);
 };

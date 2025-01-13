@@ -28,14 +28,9 @@ void BundleAdjustment::run()
 
 	if (displayPointCloud)
 	{
-		visualizer = new Visualizer(outputPath,map, false, true);
+		visualizer = new Visualizer(outputPath,map,sensor.getColorIntrinsics());
 		while (!visualizer->isInitialized()) {};
 	}
-
-	// use new to make an object with dynamic storage duration regardless of the scope
-	std::shared_ptr<Frame>initialFrame = nullptr;
-	std::shared_ptr<Frame>lastFrame = nullptr;
-	Matrix4f lastLastPose = Matrix4f::Identity();
 
 	int frameCounter = -1;
 	for (int i = 0; sensor.processNextFrame() && i < processedFrames; i++)
@@ -122,67 +117,68 @@ void BundleAdjustment::run()
 			continue;
 		}
 
+
+		associatedPoints = 0;
+
 		// Match features
 		std::vector<DMatch> matches = featureProcessor.matchFeatures(lastFrame, currentFrame);
 
-		int associatedPoints = 0;
-		// Iterate through all matches to find existing 3D points and add references to std::make_shared<Frame>
-		for (auto &match : matches)
-		{
-			std::shared_ptr<MapPoint>mapPoint = lastFrame->getMapPoint(match.queryIdx);
-			if (mapPoint && !lastFrame->isOutlier(match.queryIdx))
-			{
-				// Keypoint was already matched in previous frame, so 3D position exists
-				float descDist = norm(currentFrame->getDescriptor(match.trainIdx), mapPoint->getDescriptor(), NORM_L2);
+		if(!trackMotionModel(currentFrame,lastFrame,&matches)){
+			//if too few associations, try again directly with 2D-2D correspondences
+			if (!trackLastFrame(currentFrame, lastFrame, &matches)) {
+				//Abort tracking frame (only if no GT trajectory)
+				if (sfmHelper->getPoseEstimationType() != GT) {
+					//TODO: optionally perform relocalisation
 
-				if (descDist < 0.2)
-				{
-					// Add frame as reference to mapPoint
-					mapPoint->addObservation(currentFrame, match.trainIdx);
-					// Add mapPoint as reference to frame
-					currentFrame->addAssociatedMapPoint(match.trainIdx, mapPoint);
-					associatedPoints++;
+					//TODO: analyze why tracking fails sometimes
+					//3 possible points of failure:
+					//1. parameters in feature extractor (too few keypoints extracted / too few matches generated / too high robustness requirements)
+					//2. triangulation and neighbor search procedures generate and associate too few points -> Need to further refine, extend for projective association
+					//3. point association procedure for new frames associates too few points -> Need to further refine, especially lastFrameTracking procedure
+
+					cout << "-------------------------       Tracking failed        -------------------------" << endl;
+					break;
 				}
 			}
 		}
 
-		// Set initial pose based on constant speed assumption
-		currentFrame->setPose(lastFrame->getPose()* lastLastPose.inverse()* lastFrame->getPose());
+		//udate local map data
+		sfmHelper->updateReferences(currentFrame);
 
-		// Estimate pose of currentFrame
-		sfmHelper->estimatePose(currentFrame,lastFrame,&matches);
-		
-		float associatedRatio = associatedPoints / (float)currentFrame->getKeypointCount();
-		//cout << "Ratio associated: " << associatedRatio << endl;
+		//with first motion estimate, try associating more points from local map with frame
+		int associatedFromLocalMap = sfmHelper->associateLocalMapPoints(currentFrame);
+		cout << "Associated from local map: " << associatedFromLocalMap << endl;
 
-		if (associatedRatio <= 0.0001) {
-			cout << "-------------------------       Tracking failed        -------------------------" << endl;
-			break;
-		}
-		if (associatedRatio <= 0.1)
+		float associatedRatio = (associatedPoints + associatedFromLocalMap) / (float)currentFrame->getKeypointCount();
+		cout << "Ratio associated: " << associatedRatio << endl;
+		cout << "Associated #: " << associatedPoints + associatedFromLocalMap << endl;
+
+		//refine motion estimate
+		sfmHelper->estimatePose(currentFrame, lastFrame, &matches);
+
+		//only update statistics here and keep outlier (in case frame gets keyframe, we want to let BA decide if they are really outliers)
+		for (int j = 0; j < currentFrame->getKeypointCount(); j++)
 		{
-			sfmHelper->cullRecentMapPoints(currentFrame);
+			std::shared_ptr<MapPoint> point = currentFrame->getMapPoint(j);
+			if (point && !currentFrame->isOutlier(j)) {
+				point->increaseFound();
+			}
+		}
 
-			// After we set the pose for the new camera, we can triangulate points that were not recorded yet
-			std::vector<DMatch> triangulateMatches;
-			for (auto &match : matches)
-			{
-				std::shared_ptr<MapPoint>mapPoint = lastFrame->getMapPoint(match.queryIdx);
-				if (!mapPoint && !lastFrame->isOutlier(match.queryIdx))
-				{
-					// Match does not exist, so we need to create a std::make_shared<MapPoint> and add it to both frames
-					// Triangulate new 3D point
-					if (!lastFrame->isOutlier(match.queryIdx) && !currentFrame->isOutlier(match.trainIdx))
-					{
-						// triangulate only if both points are no outliers
-						triangulateMatches.push_back(match);
+		//TODO: Need to change way how we determine good keyframes (maybe similar to the way orbframe does it)
+		if (sfmHelper->needKeyframe(currentFrame))
+		{
+			cout << "------------------------       Inserted Keyframe       ------------------------" << endl;
+
+			//add observations to mappoints
+			for (int j = 0; j < currentFrame->getMapPoints().size(); j++) {
+				std::shared_ptr<MapPoint> point = currentFrame->getMapPoint(j);
+
+				if (point) {
+					if (!point->isInvalid()) {
+						point->addObservation(currentFrame, j);
 					}
 				}
-			}
-
-			if (triangulateMatches.size() > 0)
-			{
-				sfmHelper->triangulatePoints(lastFrame, currentFrame, &triangulateMatches, true);
 			}
 
 			// Add frame to scene
@@ -191,25 +187,55 @@ void BundleAdjustment::run()
 			// create covisibility graph
 			currentFrame->updateCovisibilityGraph();
 
+			//Cull points with few observations
+			//sfmHelper->cullRecentMapPoints(currentFrame);
+
 			// Search points in neighbor keyframes
 			sfmHelper->searchInNeighbors(currentFrame, &featureProcessor,20);
 
 			if (localBA)
 			{
-				localOptimizer->setNbOfIterations(1);
+				localOptimizer->setNbOfIterations(2);
 				localOptimizer->setNbOfMaxItPerBA(10);
 				localOptimizer->optimizeCamerasAndMapPoints(map, currentFrame,true);
 			}
 			else
 			{
-				optimizer->setNbOfIterations(1);
-				optimizer->setNbOfMaxItPerBA(10);
-				optimizer->optimizeCamerasAndMapPoints(map, true,frameCounter);
+				if (sfmHelper->getPoseEstimationType() != GT) {
+					optimizer->setNbOfIterations(2);
+					optimizer->setNbOfMaxItPerBA(10);
+					optimizer->optimizeCamerasAndMapPoints(map, true, frameCounter);
+
+				}else {
+
+					MapOnlyBAOptimizerAngles optimizerMap = MapOnlyBAOptimizerAngles();
+					optimizerMap.setNbOfIterations(3);
+					optimizerMap.setNbOfMaxItPerBA(100);
+					optimizerMap.optimizeMapPoints(map, true, frameCounter);
+				}
 			}
 
 			if (cullFrames)
 			{
 				sfmHelper->cullRedundantKeyframes(currentFrame);
+			}
+
+			//TODO: Finish pose graph optimization
+			//sfmHelper->optimizePoseGraph(&featureProcessor);
+		}
+		else {
+			//dissasociate outlier mappoints, so they do not get associated with next frame
+			for (int j = 0; j < currentFrame->getKeypointCount(); j++)
+			{
+				if (currentFrame->isOutlier(j))
+				{
+
+					if (currentFrame->getMapPoint(j))
+						currentFrame->eraseAssociatedMapPoint(j);
+
+					//mark keypoint as inlier again, so further points can be associated
+					currentFrame->setInlier(j);
+				}
 			}
 		}
 
@@ -280,4 +306,82 @@ void BundleAdjustment::run()
 
 	std::cout << "Destroying windows" << std::endl;
 	cv::destroyAllWindows();
+}
+
+bool BundleAdjustment::trackMotionModel(std::shared_ptr<Frame> currentFrame, std::shared_ptr<Frame> lastFrame, std::vector<cv::DMatch>* matches)
+{
+	// Set initial pose based on constant speed assumption
+	currentFrame->setPose(lastFrame->getPose() * lastLastPose.inverse() * lastFrame->getPose());
+
+	//Associate initial points by projecting points found in previous frame
+	associatedPoints = sfmHelper->associateLastFramePointsProjective(currentFrame, lastFrame);
+	cout << "Associated from last frame (Projective): " << associatedPoints << endl;
+
+
+	if (associatedPoints < 20) {
+		return false;
+	}
+
+	//try optimizing pose
+	// Estimate pose of currentFrame
+	sfmHelper->estimatePose(currentFrame, lastFrame, matches);
+
+	//erase mappoint associations for outliers
+	for (int j = 0; j < currentFrame->getKeypointCount(); j++)
+	{
+		if (currentFrame->isOutlier(j))
+		{
+
+			if (currentFrame->getMapPoint(j)) {
+				currentFrame->eraseAssociatedMapPoint(j);
+				associatedPoints--;
+			}
+
+			//mark keypoint as inlier again, so further points can be associated
+			currentFrame->setInlier(j);
+		}
+	}
+		
+	return associatedPoints>=10;
+}
+
+bool BundleAdjustment::trackLastFrame(std::shared_ptr<Frame> currentFrame, std::shared_ptr<Frame> lastFrame, std::vector<cv::DMatch>* matches)
+{
+	//reset previously associated points (assume we had a bad motion estimate, so data is possibly wrong)
+	associatedPoints = 0;
+	currentFrame->setMapPoints(std::vector<std::shared_ptr<MapPoint>>(currentFrame->getKeypointCount(), nullptr));
+
+	//use last frames pose instead
+	currentFrame->setPose(lastFrame->getPose());
+
+	associatedPoints = sfmHelper->associateLastFramePoints2D2D(currentFrame, lastFrame, matches);
+	cout << "Associated from last frame (2D2D): " << associatedPoints << endl;
+
+
+	if (associatedPoints < 10) {
+		return false;
+	}
+
+	// Estimate pose of currentFrame
+	sfmHelper->estimatePose(currentFrame, lastFrame, matches);
+
+	//erase mappoint associations for outliers
+	for (int j = 0; j < currentFrame->getKeypointCount(); j++)
+	{
+		if (currentFrame->isOutlier(j))
+		{
+
+			if (currentFrame->getMapPoint(j)) {
+				currentFrame->eraseAssociatedMapPoint(j);
+				associatedPoints--;
+			}
+				
+
+			//mark keypoint as inlier again, so further points can be associated
+			currentFrame->setInlier(j);
+		}
+	}
+
+
+	return associatedPoints >= 10;
 }

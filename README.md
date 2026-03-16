@@ -1,4 +1,4 @@
-# 3DSMC_Project
+# BA-Project
 
 This is the repository for the project work bundle adjustment project for the course 3D Scanning & Motion Capture for the WiSe 2023/24
 

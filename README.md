@@ -1,4 +1,4 @@
-# BA-Project
+# BundleAdjustment-Project
 
 This repository contains the code of the project work `bundle adjustment` for the TUM course `3D Scanning & Motion Capture` in the WiSe 2023/24.
 We reimplemented an ORB-SLAM-like pipeline using OpenCV and other open-source libraries, focusing specifically on the bundle adjustment step. Ultimately, we failed to achieve real-time performance and did not reach on-par tracking or reconstruction results with the original ORB-SLAM due to the short time frame.
